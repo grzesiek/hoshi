@@ -22,6 +22,8 @@ pub struct RunDef {
     pub command: String,
     pub args: Vec<String>,
     pub env_from: Option<String>,
+    #[serde(default)]
+    pub allow_failure: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +164,102 @@ pub fn builtin_spec() -> HoshiSpec {
                     description: "Expected substring in stderr".to_string(),
                 }],
             },
+            StepDef {
+                pattern: "a temp directory {dir}".to_string(),
+                kind: StepKind::Given,
+                run: "create_temp_dir".to_string(),
+                params: vec![ParamDef {
+                    name: "dir".to_string(),
+                    description: "Path to temporary directory to create".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "fixture {src} is copied to {dst}".to_string(),
+                kind: StepKind::Given,
+                run: "copy_fixture".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "src".to_string(),
+                        description: "Path to source fixture file".to_string(),
+                    },
+                    ParamDef {
+                        name: "dst".to_string(),
+                        description: "Path to destination".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "we run hoshi {args} in {dir}".to_string(),
+                kind: StepKind::When,
+                run: "run_hoshi_in_dir".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "args".to_string(),
+                        description: "Arguments to pass to hoshi".to_string(),
+                    },
+                    ParamDef {
+                        name: "dir".to_string(),
+                        description: "Directory to run hoshi in".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "we try hoshi {args} in {dir}".to_string(),
+                kind: StepKind::When,
+                run: "run_hoshi_in_dir_may_fail".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "args".to_string(),
+                        description: "Arguments to pass to hoshi".to_string(),
+                    },
+                    ParamDef {
+                        name: "dir".to_string(),
+                        description: "Directory to run hoshi in".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "we try command {command}".to_string(),
+                kind: StepKind::When,
+                run: "shell_exec_allow_fail".to_string(),
+                params: vec![ParamDef {
+                    name: "command".to_string(),
+                    description: "Shell command to execute (may fail)".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "directory {path} exists".to_string(),
+                kind: StepKind::Then,
+                run: "assert_dir_exists".to_string(),
+                params: vec![ParamDef {
+                    name: "path".to_string(),
+                    description: "Path to directory that should exist".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "file {path} contains {expected}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_file_contains".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "path".to_string(),
+                        description: "Path to file to check".to_string(),
+                    },
+                    ParamDef {
+                        name: "expected".to_string(),
+                        description: "Expected substring in file".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "stdout does not contain {expected}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_stdout_not_contains".to_string(),
+                params: vec![ParamDef {
+                    name: "expected".to_string(),
+                    description: "Substring that should not be in stdout".to_string(),
+                }],
+            },
         ],
         runs: vec![
             RunDef {
@@ -169,6 +267,7 @@ pub fn builtin_spec() -> HoshiSpec {
                 command: "psql".to_string(),
                 args: vec!["-f".to_string(), "{file}".to_string()],
                 env_from: Some("{env_file}".to_string()),
+                allow_failure: false,
             },
             RunDef {
                 name: "grpc_test".to_string(),
@@ -181,6 +280,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "list".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "http_request".to_string(),
@@ -200,12 +300,14 @@ pub fn builtin_spec() -> HoshiSpec {
                     "{url}".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "shell_exec".to_string(),
                 command: "sh".to_string(),
                 args: vec!["-c".to_string(), "{command}".to_string()],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_status".to_string(),
@@ -215,6 +317,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "test \"$(cat /tmp/hoshi_last_status)\" = \"{status}\"".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_body".to_string(),
@@ -224,6 +327,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "/tmp/hoshi_last_body".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_output".to_string(),
@@ -233,6 +337,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "/tmp/hoshi_last_output".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_exit_code".to_string(),
@@ -242,12 +347,14 @@ pub fn builtin_spec() -> HoshiSpec {
                     "test \"$(cat /tmp/hoshi_last_exit_code)\" = \"{code}\"".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_file_exists".to_string(),
                 command: "test".to_string(),
                 args: vec!["-f".to_string(), "{path}".to_string()],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "load_env".to_string(),
@@ -257,6 +364,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "echo 'Environment loaded from {env_file}'".to_string(),
                 ],
                 env_from: Some("{env_file}".to_string()),
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_stdout_contains".to_string(),
@@ -266,6 +374,7 @@ pub fn builtin_spec() -> HoshiSpec {
                     "grep -qF -- \"{expected}\" /tmp/hoshi_last_output".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
             },
             RunDef {
                 name: "assert_stderr_contains".to_string(),
@@ -275,6 +384,81 @@ pub fn builtin_spec() -> HoshiSpec {
                     "grep -qF -- \"{expected}\" /tmp/hoshi_last_stderr".to_string(),
                 ],
                 env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "create_temp_dir".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "rm -rf {dir} && mkdir -p {dir}".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "copy_fixture".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "mkdir -p \"$(dirname \"{dst}\")\" && cp \"{src}\" \"{dst}\"".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "run_hoshi_in_dir".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "HOSHI=\"$(pwd)/target/debug/hoshi\" && cd \"{dir}\" && \"$HOSHI\" {args}".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "run_hoshi_in_dir_may_fail".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "HOSHI=\"$(pwd)/target/debug/hoshi\" && cd \"{dir}\" && \"$HOSHI\" {args} 2>&1".to_string(),
+                ],
+                env_from: None,
+                allow_failure: true,
+            },
+            RunDef {
+                name: "shell_exec_allow_fail".to_string(),
+                command: "sh".to_string(),
+                args: vec!["-c".to_string(), "{command} 2>&1".to_string()],
+                env_from: None,
+                allow_failure: true,
+            },
+            RunDef {
+                name: "assert_dir_exists".to_string(),
+                command: "test".to_string(),
+                args: vec!["-d".to_string(), "{path}".to_string()],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "assert_file_contains".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "grep -qF -- \"{expected}\" \"{path}\"".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
+                name: "assert_stdout_not_contains".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "! grep -qF -- \"{expected}\" /tmp/hoshi_last_output".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
             },
         ],
     }
@@ -310,9 +494,14 @@ impl HoshiSpec {
                 .as_ref()
                 .map(|e| format!("  (env from {e})"))
                 .unwrap_or_default();
+            let fail_note = if run.allow_failure {
+                "  (may fail)"
+            } else {
+                ""
+            };
             out.push_str(&format!(
-                "  {:<20}: {} {}{}\n",
-                run.name, run.command, args, env_note
+                "  {:<20}: {} {}{}{}\n",
+                run.name, run.command, args, env_note, fail_note
             ));
         }
 

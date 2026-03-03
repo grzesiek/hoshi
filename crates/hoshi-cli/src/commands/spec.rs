@@ -32,12 +32,18 @@ pub fn run() -> Result<()> {
             .as_ref()
             .map(|e| format!("  (env from {})", e))
             .unwrap_or_default();
+        let fail_note = if run.allow_failure {
+            "  (may fail)".to_string()
+        } else {
+            String::new()
+        };
         println!(
-            "  {:<20} {} {}{}",
+            "  {:<20} {} {}{}{}",
             run.name.bold(),
             run.command.cyan(),
             args.dimmed(),
-            env_note.dimmed()
+            env_note.dimmed(),
+            fail_note.yellow()
         );
     }
     println!();

@@ -80,7 +80,7 @@ pub async fn execute_step(
                 }
             }
 
-            if output.status.success() {
+            if output.status.success() || run_def.allow_failure {
                 Ok(StepResult::Passed { duration_ms })
             } else {
                 Ok(StepResult::Failed {
