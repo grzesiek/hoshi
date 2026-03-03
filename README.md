@@ -17,9 +17,6 @@ Unlike traditional BDD frameworks (Cucumber, etc.) that require manually writing
 # Initialize hoshi in your project
 hoshi init
 
-# See available step patterns
-hoshi spec
-
 # Translate descriptions to executable specs (requires ANTHROPIC_API_KEY)
 export ANTHROPIC_API_KEY=your-key-here
 hoshi translate
@@ -29,6 +26,19 @@ hoshi verify
 ```
 
 ## Markdown File Format
+
+First write the spec in natural language:
+
+```markdown
+# Login Behavior
+
+Users should be able to log in with valid credentials.
+When a user provides a wrong password, they should see an error message.
+```
+
+Run `hoshi translate` to get this translated into human readable spec which can
+be deterministally executed. Everything below `<!-- hoshi:spec -->` is added by
+`hoshi translate`.
 
 ```markdown
 # Login Behavior
@@ -46,8 +56,6 @@ When a user provides a wrong password, they should see an error message.
 - Then response body matches `data/login_success.json`
 ```
 
-Everything above `<!-- hoshi:spec -->` is your natural language description (the prompt). Everything below is the executable spec.
-
 ## Commands
 
 | Command | Description |
@@ -56,28 +64,6 @@ Everything above `<!-- hoshi:spec -->` is your natural language description (the
 | `hoshi spec` | Print available step patterns and runs |
 | `hoshi translate [file]` | Translate prompts to specs using LLM |
 | `hoshi verify [file]` | Execute specs deterministically |
-
-## Built-in Step Patterns
-
-**Given** (preconditions):
-- `database is seeded with {file} using credentials in {env_file}`
-- `file {path} exists`
-- `environment is loaded from {env_file}`
-
-**When** (actions):
-- `we send {method} to {url} with body from {body_file}`
-- `we test gRPC endpoint using proto from {proto_file}`
-- `we run command {command}`
-
-**Then** (assertions):
-- `response status is {status}`
-- `response body matches {expected_file}`
-- `it returns {expected_file}`
-- `exit code is {code}`
-- `stdout contains {expected}`
-- `stderr contains {expected}`
-
-Parameters are wrapped in backticks in the spec (e.g., `` `data/users.sql` ``).
 
 ## License
 
