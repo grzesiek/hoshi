@@ -1,0 +1,239 @@
+# Hoshi Design Document
+
+## Overview
+
+Hoshi is a BDD framework where users write natural language behavior descriptions in markdown, translate them to executable Given/When/Then specs via LLM, then run those specs deterministically. The spec definition (sentence patterns and run mappings) is compiled into the binary — no config file to maintain.
+
+## Project Structure
+
+```
+hoshi/
+├── Cargo.toml                  # workspace root
+├── crates/
+│   ├── hoshi-core/             # library: parsing, matching, execution
+│   │   └── src/
+│   │       ├── lib.rs
+│   │       ├── error.rs        # error types (thiserror)
+│   │       ├── types.rs        # Scenario, Step, StepKind, StepResult
+│   │       ├── spec.rs         # built-in spec definition (compiled into binary)
+│   │       ├── markdown.rs     # markdown parse/inject (prompt/spec sections)
+│   │       ├── matcher.rs      # compile patterns → regex, match sentences
+│   │       └── runner.rs       # shell subprocess execution
+│   ├── hoshi-llm/              # library: LLM integration (translate only)
+│   │   └── src/
+│   │       ├── lib.rs
+│   │       ├── client.rs       # HTTP client (reqwest, Anthropic Messages API)
+│   │       ├── prompt.rs       # prompt construction from markdown + spec
+│   │       └── parse.rs        # validate LLM response against known patterns
+│   └── hoshi-cli/              # binary: the `hoshi` command
+│       └── src/
+│           ├── main.rs
+│           └── commands/
+│               ├── mod.rs
+│               ├── init.rs     # create hoshi/ dir with example.md
+│               ├── spec.rs     # print built-in spec definition
+│               ├── translate.rs
+│               └── verify.rs
+├── hoshi/                      # self-test specs (hoshi tests itself)
+│   ├── init.md
+│   ├── spec.md
+│   ├── verify.md
+│   └── translate.md
+└── tests/fixtures/             # fixture files used by self-tests
+    ├── passing_spec.md
+    ├── failing_spec.md
+    ├── multi_scenario_spec.md
+    ├── no_spec.md
+    └── prompt_only.md
+```
+
+**Why 3 crates**: `hoshi-llm` is only needed for `translate`, not `verify`. Separating it keeps `verify` lightweight and avoids pulling in `reqwest` when not needed.
+
+## Markdown File Format
+
+A `.md` file has two sections separated by an HTML comment delimiter:
+
+```markdown
+# Login Behavior
+
+Users should be able to log in with valid credentials.
+
+<!-- hoshi:spec -->
+
+## Scenario: Successful login
+
+- Given database is seeded with `data/users.sql` using credentials in `.env`
+- When we send POST to `/api/login` with body from `data/valid_login.json`
+- Then response status is `200`
+```
+
+- Everything above `<!-- hoshi:spec -->` = prompt section (human-written)
+- Everything below = spec section (LLM-generated, human-reviewed, machine-executable)
+- Scenarios are `## Scenario: <name>` headings
+- Steps are list items: `- Given/When/Then <sentence>`
+- Parameter values are wrapped in backticks
+
+## Built-in Spec Definition
+
+Defined in `hoshi-core/src/spec.rs` as Rust structs. No external config.
+
+### Data Structures
+
+```rust
+pub struct HoshiSpec {
+    pub name: String,
+    pub version: String,
+    pub steps: Vec<StepDef>,
+    pub runs: Vec<RunDef>,
+}
+
+pub struct StepDef {
+    pub pattern: String,       // e.g. "exit code is {code}"
+    pub kind: StepKind,        // Given | When | Then
+    pub run: String,           // name of the RunDef to execute
+    pub params: Vec<ParamDef>,
+}
+
+pub struct RunDef {
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env_from: Option<String>,
+    pub allow_failure: bool,   // when true, non-zero exit doesn't fail the step
+}
+```
+
+### Step Definitions (20)
+
+| Kind  | Pattern | Run |
+|-------|---------|-----|
+| Given | `database is seeded with {file} using credentials in {env_file}` | `psql_seed` |
+| Given | `file {path} exists` | `assert_file_exists` |
+| Given | `environment is loaded from {env_file}` | `load_env` |
+| Given | `a temp directory {dir}` | `create_temp_dir` |
+| Given | `fixture {src} is copied to {dst}` | `copy_fixture` |
+| When  | `we test gRPC endpoint using proto from {proto_file}` | `grpc_test` |
+| When  | `we send {method} to {url} with body from {body_file}` | `http_request` |
+| When  | `we run command {command}` | `shell_exec` |
+| When  | `we run hoshi {args} in {dir}` | `run_hoshi_in_dir` |
+| When  | `we try hoshi {args} in {dir}` | `run_hoshi_in_dir_may_fail` |
+| When  | `we try command {command}` | `shell_exec_allow_fail` |
+| Then  | `response status is {status}` | `assert_status` |
+| Then  | `response body matches {expected_file}` | `assert_body` |
+| Then  | `it returns {expected_file}` | `assert_output` |
+| Then  | `exit code is {code}` | `assert_exit_code` |
+| Then  | `stdout contains {expected}` | `assert_stdout_contains` |
+| Then  | `stderr contains {expected}` | `assert_stderr_contains` |
+| Then  | `directory {path} exists` | `assert_dir_exists` |
+| Then  | `file {path} contains {expected}` | `assert_file_contains` |
+| Then  | `stdout does not contain {expected}` | `assert_stdout_not_contains` |
+
+### Run Definitions (20)
+
+| Name | Command | allow_failure |
+|------|---------|---------------|
+| `psql_seed` | `psql -f {file}` (env from {env_file}) | false |
+| `grpc_test` | `grpcurl -proto {proto_file} -plaintext localhost:50051 list` | false |
+| `http_request` | `curl -s -X {method} -H ... -d @{body_file} -w ... {url}` | false |
+| `shell_exec` | `sh -c {command}` | false |
+| `assert_status` | `test "$(cat /tmp/hoshi_last_status)" = "{status}"` | false |
+| `assert_body` | `diff {expected_file} /tmp/hoshi_last_body` | false |
+| `assert_output` | `diff {expected_file} /tmp/hoshi_last_output` | false |
+| `assert_exit_code` | `test "$(cat /tmp/hoshi_last_exit_code)" = "{code}"` | false |
+| `assert_file_exists` | `test -f {path}` | false |
+| `load_env` | `echo 'Environment loaded from {env_file}'` (env from {env_file}) | false |
+| `assert_stdout_contains` | `grep -qF -- "{expected}" /tmp/hoshi_last_output` | false |
+| `assert_stderr_contains` | `grep -qF -- "{expected}" /tmp/hoshi_last_stderr` | false |
+| `create_temp_dir` | `rm -rf {dir} && mkdir -p {dir}` | false |
+| `copy_fixture` | `mkdir -p "$(dirname "{dst}")" && cp "{src}" "{dst}"` | false |
+| `run_hoshi_in_dir` | `HOSHI="$(pwd)/target/debug/hoshi" && cd "{dir}" && "$HOSHI" {args}` | false |
+| `run_hoshi_in_dir_may_fail` | same + `2>&1` | **true** |
+| `shell_exec_allow_fail` | `sh -c {command} 2>&1` | **true** |
+| `assert_dir_exists` | `test -d {path}` | false |
+| `assert_file_contains` | `grep -qF -- "{expected}" "{path}"` | false |
+| `assert_stdout_not_contains` | `! grep -qF -- "{expected}" /tmp/hoshi_last_output` | false |
+
+## Core Algorithms
+
+### Pattern Matching (matcher.rs)
+
+1. At startup, compile each step pattern into a regex: `{param}` placeholders become capture groups matching backtick-delimited values
+2. When verifying, strip the step keyword, match against compiled regexes
+3. Extract captured parameter values into a `HashMap<String, String>`
+
+### Run Execution (runner.rs)
+
+1. Look up `RunDef` by name from the matched step
+2. Substitute `{param}` placeholders in command + args with captured values
+3. If `env_from` specified, load env file and set vars
+4. Spawn subprocess via `tokio::process::Command` with working dir = project root (parent of hoshi/)
+5. For non-assertion runs, capture stdout/stderr/exit code to `/tmp/hoshi_last_*` temp files
+6. Exit 0 = pass, non-zero = fail (unless `allow_failure` is true)
+7. Default 30s timeout per step
+
+### LLM Translation (hoshi-llm)
+
+1. Read prompt section from markdown + get built-in spec definition
+2. Construct system prompt listing available step patterns
+3. Call Anthropic Messages API with `ANTHROPIC_API_KEY` env var (default model: `claude-sonnet-4-20250514`)
+4. Validate each generated step matches a known pattern
+5. Append/replace spec section in markdown file
+
+## Key Design Decision: `allow_failure`
+
+To test error paths (e.g., `hoshi verify` on a failing spec should exit 1), we need steps where non-zero exit codes don't fail the step itself.
+
+`RunDef.allow_failure: bool` controls this. When true:
+- The runner still writes the real exit code to `/tmp/hoshi_last_exit_code`
+- The step returns `StepResult::Passed` regardless of exit code
+- Subsequent `Then exit code is {code}` assertions can check the actual exit code
+
+The runner logic is a single condition:
+
+```rust
+if output.status.success() || run_def.allow_failure {
+    Ok(StepResult::Passed { duration_ms })
+}
+```
+
+The "may fail" runs also redirect stderr to stdout (`2>&1`) so that error messages (written to stderr by hoshi) appear in `/tmp/hoshi_last_output` and can be checked with `stdout contains` assertions.
+
+Naming convention: `we run` = must succeed, `we try` = may fail.
+
+## Self-Testing
+
+Hoshi tests itself using its own `hoshi verify` against specs in `hoshi/`. Test isolation is achieved via temp directories and fixture copying:
+
+| File | Scenarios | What it tests |
+|------|-----------|---------------|
+| `hoshi/init.md` | 2 | Directory creation, duplicate warning |
+| `hoshi/spec.md` | 2 | Step/run listing in output |
+| `hoshi/verify.md` | 6 | Pass/fail/single-file/filter/no-dir/no-spec |
+| `hoshi/translate.md` | 2 | Missing API key, nonexistent file |
+
+**Total: 12 scenarios, 51 steps**
+
+Fixture files in `tests/fixtures/` provide controlled inputs (a passing spec, a failing spec, a multi-scenario spec, etc.) that are copied into temp directories before each test.
+
+## CLI Commands
+
+| Command | Description |
+|---------|-------------|
+| `hoshi init` | Create `hoshi/` directory with `example.md` |
+| `hoshi spec` | Print built-in spec definition (steps + runs) |
+| `hoshi translate [file]` | Translate prompts to specs using LLM |
+| `hoshi verify [file]` | Execute specs deterministically |
+
+Options: `--model <name>` (override LLM model for translate), `--filter <pattern>` (run specific scenarios by name)
+
+Exit code: 0 = all pass, 1 = any failure.
+
+## Dependencies
+
+- `clap` 4 (derive) — CLI argument parsing
+- `serde` + `toml` — serialization
+- `regex` — pattern matching
+- `tokio` — async runtime (subprocess execution, HTTP)
+- `reqwest` (in hoshi-llm only) — Anthropic API calls
+- `thiserror` + `anyhow` — error handling
+- `colored` — terminal output
