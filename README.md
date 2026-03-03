@@ -46,12 +46,16 @@ be deterministally executed. Everything below `<!-- hoshi:spec -->` is added by
 Users should be able to log in with valid credentials.
 When a user provides a wrong password, they should see an error message.
 
+1. Seed db using testdata/users.sql.
+2. Sign in with valid credentials.
+3. Ysers should successfully sign in.
+
 <!-- hoshi:spec -->
 
 ## Scenario: Successful login
 
-- Given database is seeded with `data/users.sql` using credentials in `.env`
-- When we send POST to `/api/login` with body from `data/valid_login.json`
+- Given database is seeded with `testdata/users.sql` using credentials in `.env`
+- When we send POST to `/api/login` with body from `testdata/valid_login.json`
 - Then response status is `200`
 - Then response body matches `data/login_success.json`
 ```
