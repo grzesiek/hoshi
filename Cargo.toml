@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hoshi-core",
+    "crates/hoshi-llm",
+    "crates/hoshi-cli",
+]

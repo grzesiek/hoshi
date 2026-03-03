@@ -1,0 +1,353 @@
+use serde::{Deserialize, Serialize};
+
+use crate::types::StepKind;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParamDef {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepDef {
+    pub pattern: String,
+    pub kind: StepKind,
+    pub run: String,
+    pub params: Vec<ParamDef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunDef {
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env_from: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HoshiSpec {
+    pub name: String,
+    pub version: String,
+    pub steps: Vec<StepDef>,
+    pub runs: Vec<RunDef>,
+}
+
+/// Returns the built-in spec definition compiled into the binary.
+pub fn builtin_spec() -> HoshiSpec {
+    HoshiSpec {
+        name: "hoshi".to_string(),
+        version: "0.1.0".to_string(),
+        steps: vec![
+            StepDef {
+                pattern: "database is seeded with {file} using credentials in {env_file}".to_string(),
+                kind: StepKind::Given,
+                run: "psql_seed".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "file".to_string(),
+                        description: "Path to SQL seed file".to_string(),
+                    },
+                    ParamDef {
+                        name: "env_file".to_string(),
+                        description: "Path to env file with database credentials".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "we test gRPC endpoint using proto from {proto_file}".to_string(),
+                kind: StepKind::When,
+                run: "grpc_test".to_string(),
+                params: vec![ParamDef {
+                    name: "proto_file".to_string(),
+                    description: "Path to protobuf definition file".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "we send {method} to {url} with body from {body_file}".to_string(),
+                kind: StepKind::When,
+                run: "http_request".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "method".to_string(),
+                        description: "HTTP method (GET, POST, PUT, DELETE)".to_string(),
+                    },
+                    ParamDef {
+                        name: "url".to_string(),
+                        description: "URL endpoint to send request to".to_string(),
+                    },
+                    ParamDef {
+                        name: "body_file".to_string(),
+                        description: "Path to JSON file containing request body".to_string(),
+                    },
+                ],
+            },
+            StepDef {
+                pattern: "we run command {command}".to_string(),
+                kind: StepKind::When,
+                run: "shell_exec".to_string(),
+                params: vec![ParamDef {
+                    name: "command".to_string(),
+                    description: "Shell command to execute".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "response status is {status}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_status".to_string(),
+                params: vec![ParamDef {
+                    name: "status".to_string(),
+                    description: "Expected HTTP status code".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "response body matches {expected_file}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_body".to_string(),
+                params: vec![ParamDef {
+                    name: "expected_file".to_string(),
+                    description: "Path to file with expected response body".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "it returns {expected_file}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_output".to_string(),
+                params: vec![ParamDef {
+                    name: "expected_file".to_string(),
+                    description: "Path to file with expected output".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "exit code is {code}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_exit_code".to_string(),
+                params: vec![ParamDef {
+                    name: "code".to_string(),
+                    description: "Expected exit code".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "file {path} exists".to_string(),
+                kind: StepKind::Given,
+                run: "assert_file_exists".to_string(),
+                params: vec![ParamDef {
+                    name: "path".to_string(),
+                    description: "Path to file that should exist".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "environment is loaded from {env_file}".to_string(),
+                kind: StepKind::Given,
+                run: "load_env".to_string(),
+                params: vec![ParamDef {
+                    name: "env_file".to_string(),
+                    description: "Path to .env file to load".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "stdout contains {expected}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_stdout_contains".to_string(),
+                params: vec![ParamDef {
+                    name: "expected".to_string(),
+                    description: "Expected substring in stdout".to_string(),
+                }],
+            },
+            StepDef {
+                pattern: "stderr contains {expected}".to_string(),
+                kind: StepKind::Then,
+                run: "assert_stderr_contains".to_string(),
+                params: vec![ParamDef {
+                    name: "expected".to_string(),
+                    description: "Expected substring in stderr".to_string(),
+                }],
+            },
+        ],
+        runs: vec![
+            RunDef {
+                name: "psql_seed".to_string(),
+                command: "psql".to_string(),
+                args: vec!["-f".to_string(), "{file}".to_string()],
+                env_from: Some("{env_file}".to_string()),
+            },
+            RunDef {
+                name: "grpc_test".to_string(),
+                command: "grpcurl".to_string(),
+                args: vec![
+                    "-proto".to_string(),
+                    "{proto_file}".to_string(),
+                    "-plaintext".to_string(),
+                    "localhost:50051".to_string(),
+                    "list".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "http_request".to_string(),
+                command: "curl".to_string(),
+                args: vec![
+                    "-s".to_string(),
+                    "-X".to_string(),
+                    "{method}".to_string(),
+                    "-H".to_string(),
+                    "Content-Type: application/json".to_string(),
+                    "-d".to_string(),
+                    "@{body_file}".to_string(),
+                    "-w".to_string(),
+                    "\\n%{http_code}".to_string(),
+                    "-o".to_string(),
+                    "/tmp/hoshi_last_body".to_string(),
+                    "{url}".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "shell_exec".to_string(),
+                command: "sh".to_string(),
+                args: vec!["-c".to_string(), "{command}".to_string()],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_status".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "test \"$(cat /tmp/hoshi_last_status)\" = \"{status}\"".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_body".to_string(),
+                command: "diff".to_string(),
+                args: vec![
+                    "{expected_file}".to_string(),
+                    "/tmp/hoshi_last_body".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_output".to_string(),
+                command: "diff".to_string(),
+                args: vec![
+                    "{expected_file}".to_string(),
+                    "/tmp/hoshi_last_output".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_exit_code".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "test \"$(cat /tmp/hoshi_last_exit_code)\" = \"{code}\"".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_file_exists".to_string(),
+                command: "test".to_string(),
+                args: vec!["-f".to_string(), "{path}".to_string()],
+                env_from: None,
+            },
+            RunDef {
+                name: "load_env".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "echo 'Environment loaded from {env_file}'".to_string(),
+                ],
+                env_from: Some("{env_file}".to_string()),
+            },
+            RunDef {
+                name: "assert_stdout_contains".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "grep -qF -- \"{expected}\" /tmp/hoshi_last_output".to_string(),
+                ],
+                env_from: None,
+            },
+            RunDef {
+                name: "assert_stderr_contains".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "grep -qF -- \"{expected}\" /tmp/hoshi_last_stderr".to_string(),
+                ],
+                env_from: None,
+            },
+        ],
+    }
+}
+
+impl HoshiSpec {
+    /// Format the spec for display with `hoshi spec`
+    pub fn display(&self) -> String {
+        let mut out = String::new();
+        out.push_str(&format!(
+            "Hoshi Spec Definition v{}\n\n",
+            self.version
+        ));
+
+        out.push_str("Steps:\n");
+        for step in &self.steps {
+            let kind = match step.kind {
+                StepKind::Given => "given",
+                StepKind::When => "when",
+                StepKind::Then => "then",
+            };
+            out.push_str(&format!(
+                "  [{kind:5}] {}\n          → run: {}\n\n",
+                step.pattern, step.run
+            ));
+        }
+
+        out.push_str("Runs:\n");
+        for run in &self.runs {
+            let args = run.args.join(" ");
+            let env_note = run
+                .env_from
+                .as_ref()
+                .map(|e| format!("  (env from {e})"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "  {:<20}: {} {}{}\n",
+                run.name, run.command, args, env_note
+            ));
+        }
+
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_builtin_spec_is_valid() {
+        let spec = builtin_spec();
+        assert_eq!(spec.name, "hoshi");
+        assert!(!spec.steps.is_empty());
+        assert!(!spec.runs.is_empty());
+
+        // Every step references a valid run
+        for step in &spec.steps {
+            assert!(
+                spec.runs.iter().any(|r| r.name == step.run),
+                "Step pattern '{}' references unknown run '{}'",
+                step.pattern,
+                step.run
+            );
+        }
+    }
+
+    #[test]
+    fn test_display_format() {
+        let spec = builtin_spec();
+        let display = spec.display();
+        assert!(display.contains("Hoshi Spec Definition"));
+        assert!(display.contains("Steps:"));
+        assert!(display.contains("Runs:"));
+    }
+}
