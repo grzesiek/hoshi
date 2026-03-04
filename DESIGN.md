@@ -75,6 +75,21 @@ Users should be able to log in with valid credentials.
 - Scenarios are `## Scenario: <name>` headings
 - Steps are list items: `- Given/When/Then <sentence>`
 - Parameter values are wrapped in backticks
+- Steps can have inline bodies using fenced code blocks (see below)
+
+### Inline Body Syntax
+
+Any step can carry a multi-line body using a markdown fenced code block immediately after the step line. The body is stored on `Step.body: Option<String>` and is available to runners.
+
+```markdown
+- When we send `POST` to `/api/login` with body:
+  ```json
+  {"username": "test", "password": "pass"}
+  ```
+- Then response status is `200`
+```
+
+The fenced code block's language hint (e.g. `json`) is optional and ignored by the parser — the content between the fences becomes `step.body`. The `http_request` runner checks `step.body` first and falls back to the `body_file` parameter.
 
 ## Built-in Spec Definition
 
@@ -106,7 +121,7 @@ pub struct RunDef {
 }
 ```
 
-### Step Patterns (20)
+### Step Patterns (21)
 
 | Kind  | Pattern | Run |
 |-------|---------|-----|
@@ -117,6 +132,7 @@ pub struct RunDef {
 | Given | `fixture {src} is copied to {dst}` | `copy_fixture` |
 | When  | `we test gRPC endpoint using proto from {proto_file}` | `grpc_test` |
 | When  | `we send {method} to {url} with body from {body_file}` | `http_request` |
+| When  | `we send {method} to {url} with body:` | `http_request` (uses inline body) |
 | When  | `we run command {command}` | `shell_exec` |
 | When  | `we run hoshi {args} in {dir}` | `run_hoshi_in_dir` |
 | When  | `we try hoshi {args} in {dir}` | `run_hoshi_in_dir_may_fail` |

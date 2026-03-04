@@ -69,7 +69,7 @@ Everything below `<!-- hoshi:spec -->` is added by `hoshi translate`.
 Users should be able to log in with valid credentials.
 When a user provides a wrong password, they should see an error message.
 
-1. Seed db using data/users.sql.
+1. Seed db using existing fixtures.
 2. Sign in with valid credentials.
 3. User should successfully sign in.
 
@@ -78,10 +78,12 @@ When a user provides a wrong password, they should see an error message.
 ## Scenario: Successful login
 
 - Given environment is loaded from `.env`
-- Given database is seeded with `data/users.sql`
-- When we send POST to `/api/login` with body from `data/login.json`
+- Given database is seeded with `fixtures/users.sql`
+- When we send `POST` to `/api/login` with body:
+  ```json
+  {"username": "test_user", "password": "test_password"}
+  ```
 - Then response status is `200`
-- Then response body matches `data/login_success.json`
 ```
 
 ## Project Context

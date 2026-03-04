@@ -80,6 +80,21 @@ pub fn builtin_spec() -> HoshiSpec {
                 ],
             },
             StepDef {
+                pattern: "we send {method} to {url} with body:".to_string(),
+                kind: StepKind::When,
+                run: "http_request".to_string(),
+                params: vec![
+                    ParamDef {
+                        name: "method".to_string(),
+                        description: "HTTP method (GET, POST, PUT, DELETE)".to_string(),
+                    },
+                    ParamDef {
+                        name: "url".to_string(),
+                        description: "URL endpoint to send request to".to_string(),
+                    },
+                ],
+            },
+            StepDef {
                 pattern: "we run command {command}".to_string(),
                 kind: StepKind::When,
                 run: "shell_exec".to_string(),

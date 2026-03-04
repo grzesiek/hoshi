@@ -26,6 +26,7 @@ pub struct Step {
     pub text: String,
     pub params: HashMap<String, String>,
     pub run_name: String,
+    pub body: Option<String>,
 }
 
 #[derive(Debug, Clone)]

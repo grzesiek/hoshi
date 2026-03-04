@@ -32,9 +32,32 @@ fn parse_scenarios(spec_text: &str) -> Result<Vec<Scenario>, HoshiError> {
     let mut scenarios = Vec::new();
     let mut current_name: Option<String> = None;
     let mut current_steps: Vec<RawStep> = Vec::new();
+    let mut in_fence = false;
+    let mut body_lines: Vec<String> = Vec::new();
 
     for line in spec_text.lines() {
         let trimmed = line.trim();
+
+        if in_fence {
+            if trimmed.starts_with("```") {
+                // Close fence — attach body to last step
+                if let Some(last) = current_steps.last_mut() {
+                    last.body = Some(body_lines.join("\n"));
+                }
+                body_lines.clear();
+                in_fence = false;
+            } else {
+                body_lines.push(line.to_string());
+            }
+            continue;
+        }
+
+        if trimmed.starts_with("```") {
+            // Open fence
+            in_fence = true;
+            body_lines.clear();
+            continue;
+        }
 
         if let Some(name) = trimmed.strip_prefix("## Scenario:") {
             // Save previous scenario if any
@@ -73,6 +96,7 @@ fn parse_scenarios(spec_text: &str) -> Result<Vec<Scenario>, HoshiError> {
                     text: s.text,
                     params: std::collections::HashMap::new(),
                     run_name: String::new(),
+                    body: s.body,
                 })
                 .collect();
             Scenario {
@@ -93,6 +117,7 @@ struct RawScenario {
 struct RawStep {
     kind: StepKind,
     text: String,
+    body: Option<String>,
 }
 
 /// Parse a step line like "Given database is seeded with `data/users.sql`..."
@@ -109,6 +134,7 @@ fn parse_step_line(line: &str) -> Option<RawStep> {
         return Some(RawStep {
             kind: StepKind::Given, // placeholder, will be resolved
             text: rest.to_string(),
+            body: None,
         });
     } else {
         return None;
@@ -117,6 +143,7 @@ fn parse_step_line(line: &str) -> Option<RawStep> {
     Some(RawStep {
         kind,
         text: rest.to_string(),
+        body: None,
     })
 }
 
@@ -139,6 +166,7 @@ pub fn resolve_scenarios(
                 text: step.text.clone(),
                 params,
                 run_name,
+                body: step.body.clone(),
             });
         }
 
@@ -225,6 +253,74 @@ Users should be able to log in with valid credentials.
 
         let then = parse_step_line("Then something").unwrap();
         assert_eq!(then.kind, StepKind::Then);
+    }
+
+    #[test]
+    fn test_steps_without_body_have_none() {
+        let content = r#"# Test
+
+<!-- hoshi:spec -->
+
+## Scenario: No body
+
+- Given file `a.txt` exists
+- When we run command `echo hello`
+- Then exit code is `0`
+"#;
+
+        let result = parse_markdown(content).unwrap();
+        for step in &result.scenarios[0].steps {
+            assert!(step.body.is_none());
+        }
+    }
+
+    #[test]
+    fn test_inline_body_parsed() {
+        let content = r#"# Test
+
+<!-- hoshi:spec -->
+
+## Scenario: Inline body
+
+- When we send `POST` to `/api/login` with body:
+  ```json
+  {"username": "test", "password": "pass"}
+  ```
+- Then response status is `200`
+"#;
+
+        let result = parse_markdown(content).unwrap();
+        let steps = &result.scenarios[0].steps;
+        assert_eq!(steps.len(), 2);
+        assert_eq!(
+            steps[0].body.as_deref(),
+            Some("  {\"username\": \"test\", \"password\": \"pass\"}")
+        );
+        assert!(steps[1].body.is_none());
+    }
+
+    #[test]
+    fn test_inline_body_multiline() {
+        let content = r#"# Test
+
+<!-- hoshi:spec -->
+
+## Scenario: Multiline body
+
+- When we send `POST` to `/api/users` with body:
+  ```json
+  {
+    "name": "Alice",
+    "email": "alice@example.com"
+  }
+  ```
+- Then response status is `201`
+"#;
+
+        let result = parse_markdown(content).unwrap();
+        let body = result.scenarios[0].steps[0].body.as_deref().unwrap();
+        assert!(body.contains("\"name\": \"Alice\""));
+        assert!(body.contains("\"email\": \"alice@example.com\""));
     }
 
     #[test]

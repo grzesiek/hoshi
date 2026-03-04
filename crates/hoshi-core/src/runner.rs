@@ -249,18 +249,22 @@ async fn execute_http_request(
     let url = step.params.get("url").ok_or_else(|| {
         HoshiError::ExecutionFailed("http_request: missing 'url' param".to_string())
     })?;
-    let body_file = step.params.get("body_file").ok_or_else(|| {
-        HoshiError::ExecutionFailed("http_request: missing 'body_file' param".to_string())
-    })?;
 
-    let body_path = working_dir.join(body_file);
-    let body = std::fs::read_to_string(&body_path).map_err(|e| {
-        HoshiError::ExecutionFailed(format!(
-            "http_request: cannot read body file '{}': {}",
-            body_path.display(),
-            e
-        ))
-    })?;
+    let body = if let Some(ref inline) = step.body {
+        inline.clone()
+    } else {
+        let body_file = step.params.get("body_file").ok_or_else(|| {
+            HoshiError::ExecutionFailed("http_request: missing 'body_file' param and no inline body".to_string())
+        })?;
+        let body_path = working_dir.join(body_file);
+        std::fs::read_to_string(&body_path).map_err(|e| {
+            HoshiError::ExecutionFailed(format!(
+                "http_request: cannot read body file '{}': {}",
+                body_path.display(),
+                e
+            ))
+        })?
+    };
 
     let method: reqwest::Method = method_str.parse().map_err(|_| {
         HoshiError::ExecutionFailed(format!("http_request: invalid method '{}'", method_str))
