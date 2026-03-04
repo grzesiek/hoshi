@@ -31,6 +31,12 @@ enum Commands {
         model: Option<String>,
     },
 
+    /// List all scenarios from spec files
+    List {
+        /// Path to a specific .md file (defaults to all files in hoshi/)
+        file: Option<String>,
+    },
+
     /// Verify specs by executing scenarios
     Verify {
         /// Path to a specific .md file (defaults to all files in hoshi/)
@@ -56,6 +62,7 @@ async fn main() {
             )
             .await
         }
+        Commands::List { ref file } => commands::list::run(file.as_deref()),
         Commands::Verify { ref file, ref filter } => {
             commands::verify::run(
                 file.as_deref(),
