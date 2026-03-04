@@ -25,9 +25,15 @@ fn list_file(file_path: &Path) -> Result<()> {
 
     let md = parse_markdown(&content)?;
 
-    for scenario in &md.scenarios {
-        println!("{}", scenario.name);
+    if md.scenarios.is_empty() {
+        return Ok(());
     }
+
+    println!("{}", file_path.display().to_string().bold().underline());
+    for scenario in &md.scenarios {
+        println!("  {}", scenario.name.cyan());
+    }
+    println!();
 
     Ok(())
 }
