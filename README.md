@@ -16,6 +16,17 @@ step entirely.
 3. **Review** the generated specs and commit them
 4. **Verify** deterministically with `hoshi verify` - no LLM needed at runtime
 
+## Install
+
+`git clone` the project to /tmp/hoshi
+
+```bash
+cargo install --path /tmp/hoshi/crates/hoshi-cli
+```
+
+For the `hoshi translate` command, you need either `ANTHROPIC_API_KEY`
+environment variable set, or `claude` CLI installed.
+
 ## Quick Start
 
 ```bash
