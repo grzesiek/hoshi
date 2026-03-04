@@ -7,15 +7,15 @@ in the current project directory.
 
 ## Scenario: Init creates hoshi directory with example file
 
-- Given a temp directory `project`
-- When we run command `hoshi init` in `project`
+- Given a temp directory `/tmp/hoshi_test_init`
+- When we run command `hoshi init` in `/tmp/hoshi_test_init`
 - Then exit code is `0`
-- Then directory `project/hoshi` exists
-- Then file `project/hoshi/example.md` contains `Scenario`
+- Then directory `/tmp/hoshi_test_init/hoshi` exists
+- Then file `/tmp/hoshi_test_init/hoshi/example.md` contains `Scenario`
 
 ## Scenario: Init succeeds silently
 
-- Given a temp directory `project`
-- When we run command `hoshi init` in `project`
+- Given a temp directory `/tmp/hoshi_test_init_silent`
+- When we run command `hoshi init` in `/tmp/hoshi_test_init_silent`
 - Then exit code is `0`
 - Then stdout contains `hoshi`
