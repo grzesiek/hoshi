@@ -17,13 +17,22 @@ pub enum LlmBackend<'a> {
     Cli,
 }
 
+/// Result of translating a prompt into a spec.
+pub struct TranslateResult {
+    /// The generated spec markdown text.
+    pub spec: String,
+    /// Warnings about steps that don't match known patterns.
+    pub warnings: Vec<String>,
+    /// Step capabilities the LLM identified as missing.
+    pub missing_steps: Vec<String>,
+}
+
 /// Translate a prompt section into a spec using the LLM.
-/// Returns the generated spec markdown text.
 pub async fn translate_prompt(
     prompt_text: &str,
     spec: &HoshiSpec,
     backend: &LlmBackend<'_>,
-) -> Result<String> {
+) -> Result<TranslateResult> {
     let system_prompt = build_system_prompt(spec);
     let user_message = build_user_message(prompt_text);
 
@@ -35,11 +44,11 @@ pub async fn translate_prompt(
     };
 
     let matcher = hoshi_core::matcher::StepMatcher::from_spec(spec)?;
-    let (cleaned, warnings) = validate_spec_output(&raw_output, &matcher)?;
+    let (cleaned, warnings, missing_steps) = validate_spec_output(&raw_output, &matcher)?;
 
-    for warning in &warnings {
-        eprintln!("Warning: {}", warning);
-    }
-
-    Ok(cleaned)
+    Ok(TranslateResult {
+        spec: cleaned,
+        warnings,
+        missing_steps,
+    })
 }

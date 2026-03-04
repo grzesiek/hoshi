@@ -3,15 +3,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use hoshi_core::markdown::{inject_spec, parse_markdown};
-use hoshi_core::matcher::StepMatcher;
 use hoshi_core::spec::builtin_spec;
-use hoshi_llm::{translate_prompt, LlmBackend};
+use hoshi_llm::{translate_prompt, LlmBackend, TranslateResult};
 
 pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
     let backend = resolve_backend(model)?;
 
     let spec = builtin_spec();
-    let matcher = StepMatcher::from_spec(&spec)?;
 
     let files = collect_files(file)?;
     if files.is_empty() {
@@ -21,7 +19,7 @@ pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
     }
 
     for file_path in &files {
-        translate_file(file_path, &backend, &spec, &matcher).await?;
+        translate_file(file_path, &backend, &spec).await?;
     }
 
     Ok(())
@@ -68,7 +66,6 @@ async fn translate_file(
     file_path: &Path,
     backend: &LlmBackend<'_>,
     spec: &hoshi_core::spec::HoshiSpec,
-    matcher: &StepMatcher,
 ) -> Result<()> {
     let content =
         std::fs::read_to_string(file_path).context(format!("Failed to read {}", file_path.display()))?;
@@ -81,24 +78,27 @@ async fn translate_file(
         file_path.display()
     );
 
-    let spec_content = translate_prompt(&md.prompt, spec, backend).await?;
+    let TranslateResult {
+        spec: spec_content,
+        warnings,
+        missing_steps,
+    } = translate_prompt(&md.prompt, spec, backend).await?;
 
-    // Validate generated steps match known patterns
-    let test_md = format!("# Validation\n\n<!-- hoshi:spec -->\n\n{}", spec_content);
-    let test_parsed = parse_markdown(&test_md)?;
-    for scenario in &test_parsed.scenarios {
-        for step in &scenario.steps {
-            match matcher.match_step(&step.text) {
-                Ok(_) => {}
-                Err(_) => {
-                    println!(
-                        "  {} Generated step doesn't match any pattern: {}",
-                        "⚠".yellow(),
-                        step.text
-                    );
-                }
-            }
+    for warning in &warnings {
+        println!("  {} {}", "⚠".yellow(), warning);
+    }
+
+    if !missing_steps.is_empty() {
+        println!(
+            "  {} Insufficient step patterns to fully implement this behavior:",
+            "⚠".yellow()
+        );
+        for step in &missing_steps {
+            println!("    - {}", step);
         }
+        println!(
+            "  Consider contributing new step definitions to the project."
+        );
     }
 
     let new_content = inject_spec(&content, &spec_content);

@@ -45,6 +45,14 @@ pass/fail results.
 - Then exit code is `0`
 - Then stdout contains `No .md files found`
 
+## Scenario: Verify rejects unknown step patterns
+
+- Given a temp directory `/tmp/hoshi_test_verify_unknown`
+- Given fixture `hoshi/fixtures/unknown_step_spec.md` is copied to `/tmp/hoshi_test_verify_unknown/hoshi/unknown_step_spec.md`
+- When we try hoshi `verify` in `/tmp/hoshi_test_verify_unknown`
+- Then exit code is `1`
+- Then stdout contains `No matching step pattern`
+
 ## Scenario: Verify file without spec section
 
 - Given a temp directory `/tmp/hoshi_test_verify_nospec`

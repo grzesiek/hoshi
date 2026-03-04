@@ -17,7 +17,14 @@ pub fn build_system_prompt(spec: &HoshiSpec) -> String {
     prompt.push_str("5. Use `- And` to continue with the same step type (Given/When/Then)\n");
     prompt.push_str("6. Make scenarios specific and testable\n");
     prompt.push_str("7. Use realistic file paths and values that the user would need to create\n");
-    prompt.push_str("8. Output ONLY the markdown scenarios, no explanation or commentary\n\n");
+    prompt.push_str("8. Output ONLY the markdown scenarios, no explanation or commentary\n");
+    prompt.push_str("9. If the available step patterns are insufficient to fully implement the described behavior, ");
+    prompt.push_str("add an HTML comment at the end of your output listing the missing capabilities. Format:\n");
+    prompt.push_str("   <!-- hoshi:missing\n");
+    prompt.push_str("   - description of missing step pattern 1\n");
+    prompt.push_str("   - description of missing step pattern 2\n");
+    prompt.push_str("   -->\n");
+    prompt.push_str("   Generate the scenarios you CAN express with available patterns, then append this comment.\n\n");
 
     prompt.push_str("AVAILABLE STEP PATTERNS:\n\n");
 
