@@ -63,7 +63,7 @@ which can be deterministally executed.
 
 Everything below `<!-- hoshi:spec -->` is added by `hoshi translate`.
 
-```markdown
+````markdown
 # Login Behavior
 
 Users should be able to log in with valid credentials.
@@ -84,7 +84,7 @@ When a user provides a wrong password, they should see an error message.
   {"username": "test_user", "password": "test_password"}
   ```
 - Then response status is `200`
-```
+````
 
 ## Project Context
 
