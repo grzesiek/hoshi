@@ -22,7 +22,7 @@ hoshi/
 │   ├── hoshi-llm/              # library: LLM integration (translate only)
 │   │   └── src/
 │   │       ├── lib.rs
-│   │       ├── client.rs       # HTTP client (reqwest, Anthropic Messages API)
+│   │       ├── client.rs       # LLM backends (Anthropic HTTP API + claude CLI fallback)
 │   │       ├── prompt.rs       # prompt construction from markdown + spec
 │   │       └── parse.rs        # validate LLM response against known patterns
 │   └── hoshi-cli/              # binary: the `hoshi` command
@@ -103,7 +103,7 @@ pub struct RunDef {
 }
 ```
 
-### Step Definitions (20)
+### Step Patterns (20)
 
 | Kind  | Pattern | Run |
 |-------|---------|-----|
@@ -161,7 +161,7 @@ pub struct RunDef {
 2. When verifying, strip the step keyword, match against compiled regexes
 3. Extract captured parameter values into a `HashMap<String, String>`
 
-### Run Execution (runner.rs)
+### Step Execution (runner.rs)
 
 1. Look up `RunDef` by name from the matched step
 2. Substitute `{param}` placeholders in command + args with captured values
@@ -175,7 +175,7 @@ pub struct RunDef {
 
 1. Read prompt section from markdown + get built-in spec definition
 2. Construct system prompt listing available step patterns
-3. Call Anthropic Messages API with `ANTHROPIC_API_KEY` env var (default model: `claude-sonnet-4-20250514`)
+3. Resolve LLM backend: if `ANTHROPIC_API_KEY` is set, use Anthropic Messages API (default model: `claude-sonnet-4-20250514`); otherwise if `claude` CLI is on PATH, shell out to it; otherwise error
 4. Validate each generated step matches a known pattern
 5. Append/replace spec section in markdown file
 
@@ -209,9 +209,9 @@ Hoshi tests itself using its own `hoshi verify` against specs in `hoshi/`. Test 
 | `hoshi/init.md` | 2 | Directory creation, duplicate warning |
 | `hoshi/spec.md` | 2 | Step pattern/step definition listing in output |
 | `hoshi/verify.md` | 6 | Pass/fail/single-file/filter/no-dir/no-spec |
-| `hoshi/translate.md` | 2 | Missing API key, nonexistent file |
+| `hoshi/translate.md` | 2 | Missing API key/CLI, nonexistent file |
 
-**Total: 12 scenarios, 51 steps**
+**Total: 12 scenarios, 52 steps**
 
 Fixture files in `tests/fixtures/` provide controlled inputs (a passing spec, a failing spec, a multi-scenario spec, etc.) that are copied into temp directories before each test.
 
@@ -231,7 +231,7 @@ Exit code: 0 = all pass, 1 = any failure.
 ## Dependencies
 
 - `clap` 4 (derive) — CLI argument parsing
-- `serde` + `toml` — serialization
+- `serde` + `serde_json` — serialization
 - `regex` — pattern matching
 - `tokio` — async runtime (subprocess execution, HTTP)
 - `reqwest` (in hoshi-llm only) — Anthropic API calls

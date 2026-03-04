@@ -17,7 +17,7 @@ Unlike traditional BDD frameworks (Cucumber, etc.) that require manually writing
 # Initialize hoshi in your project
 hoshi init
 
-# Translate descriptions to executable specs (requires ANTHROPIC_API_KEY)
+# Translate descriptions to executable specs (requires ANTHROPIC_API_KEY or claude CLI)
 export ANTHROPIC_API_KEY=your-key-here
 hoshi translate
 
