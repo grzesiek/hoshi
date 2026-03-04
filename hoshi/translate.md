@@ -13,7 +13,8 @@ descriptions into executable hoshi specs.
 
 ## Scenario: Translate nonexistent file
 
+- Given PATH includes `./target/debug`
 - Given a temp directory `/tmp/hoshi_test_translate`
-- When we try hoshi `translate nonexistent.md` in `/tmp/hoshi_test_translate`
+- When we try command `hoshi translate nonexistent.md` in `/tmp/hoshi_test_translate`
 - Then exit code is `1`
 - Then stdout contains `not found`

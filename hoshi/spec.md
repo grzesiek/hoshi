@@ -17,4 +17,4 @@ definitions that can be used in hoshi spec files.
 - When we run command `./target/debug/hoshi spec`
 - Then stdout contains `shell_exec`
 - Then stdout contains `assert_exit_code`
-- Then stdout contains `run_hoshi_in_dir`
+- Then stdout contains `run_command_in_dir`

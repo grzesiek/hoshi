@@ -147,6 +147,15 @@ pub fn builtin_spec() -> HoshiSpec {
                 }],
             },
             StepDef {
+                pattern: "PATH includes {path}".to_string(),
+                kind: StepKind::Given,
+                run: "extend_path".to_string(),
+                params: vec![ParamDef {
+                    name: "path".to_string(),
+                    description: "Directory to add to PATH for subsequent commands".to_string(),
+                }],
+            },
+            StepDef {
                 pattern: "stdout contains {expected}".to_string(),
                 kind: StepKind::Then,
                 run: "assert_stdout_contains".to_string(),
@@ -189,32 +198,32 @@ pub fn builtin_spec() -> HoshiSpec {
                 ],
             },
             StepDef {
-                pattern: "we run hoshi {args} in {dir}".to_string(),
+                pattern: "we run command {command} in {dir}".to_string(),
                 kind: StepKind::When,
-                run: "run_hoshi_in_dir".to_string(),
+                run: "run_command_in_dir".to_string(),
                 params: vec![
                     ParamDef {
-                        name: "args".to_string(),
-                        description: "Arguments to pass to hoshi".to_string(),
+                        name: "command".to_string(),
+                        description: "Command to run".to_string(),
                     },
                     ParamDef {
                         name: "dir".to_string(),
-                        description: "Directory to run hoshi in".to_string(),
+                        description: "Directory to run the command in".to_string(),
                     },
                 ],
             },
             StepDef {
-                pattern: "we try hoshi {args} in {dir}".to_string(),
+                pattern: "we try command {command} in {dir}".to_string(),
                 kind: StepKind::When,
-                run: "run_hoshi_in_dir_may_fail".to_string(),
+                run: "run_command_in_dir_may_fail".to_string(),
                 params: vec![
                     ParamDef {
-                        name: "args".to_string(),
-                        description: "Arguments to pass to hoshi".to_string(),
+                        name: "command".to_string(),
+                        description: "Command to run (may fail)".to_string(),
                     },
                     ParamDef {
                         name: "dir".to_string(),
-                        description: "Directory to run hoshi in".to_string(),
+                        description: "Directory to run the command in".to_string(),
                     },
                 ],
             },
@@ -367,6 +376,16 @@ pub fn builtin_spec() -> HoshiSpec {
                 allow_failure: false,
             },
             RunDef {
+                name: "extend_path".to_string(),
+                command: "sh".to_string(),
+                args: vec![
+                    "-c".to_string(),
+                    "echo \"$(cd \"{path}\" && pwd)\" >> /tmp/hoshi_extra_path".to_string(),
+                ],
+                env_from: None,
+                allow_failure: false,
+            },
+            RunDef {
                 name: "assert_stdout_contains".to_string(),
                 command: "sh".to_string(),
                 args: vec![
@@ -407,21 +426,21 @@ pub fn builtin_spec() -> HoshiSpec {
                 allow_failure: false,
             },
             RunDef {
-                name: "run_hoshi_in_dir".to_string(),
+                name: "run_command_in_dir".to_string(),
                 command: "sh".to_string(),
                 args: vec![
                     "-c".to_string(),
-                    "HOSHI=\"$(pwd)/target/debug/hoshi\" && cd \"{dir}\" && \"$HOSHI\" {args}".to_string(),
+                    "EP=\"\" && [ -f /tmp/hoshi_extra_path ] && EP=\"$(tr '\\n' ':' < /tmp/hoshi_extra_path)\" && cd \"{dir}\" && PATH=\"$EP$PATH\" {command}".to_string(),
                 ],
                 env_from: None,
                 allow_failure: false,
             },
             RunDef {
-                name: "run_hoshi_in_dir_may_fail".to_string(),
+                name: "run_command_in_dir_may_fail".to_string(),
                 command: "sh".to_string(),
                 args: vec![
                     "-c".to_string(),
-                    "HOSHI=\"$(pwd)/target/debug/hoshi\" && cd \"{dir}\" && \"$HOSHI\" {args} 2>&1".to_string(),
+                    "EP=\"\" && [ -f /tmp/hoshi_extra_path ] && EP=\"$(tr '\\n' ':' < /tmp/hoshi_extra_path)\" && cd \"{dir}\" && PATH=\"$EP$PATH\" {command} 2>&1".to_string(),
                 ],
                 env_from: None,
                 allow_failure: true,
