@@ -14,6 +14,9 @@ pub fn validate_spec_output(
     // Strip any markdown code fences the LLM might have wrapped it in
     let cleaned = strip_code_fences(raw_output);
 
+    // Strip any preamble text the LLM added before the first scenario
+    let cleaned = strip_preamble(&cleaned);
+
     // Extract missing step descriptions from <!-- hoshi:missing --> comment
     let (cleaned, missing) = extract_missing_steps(&cleaned);
 
@@ -60,6 +63,16 @@ fn extract_missing_steps(text: &str) -> (String, Vec<String>) {
     (cleaned.trim_end().to_string(), missing)
 }
 
+/// Strip any preamble text before the first `## Scenario:` heading.
+/// LLMs sometimes add commentary despite being told not to.
+fn strip_preamble(text: &str) -> String {
+    if let Some(pos) = text.find("## Scenario:") {
+        text[pos..].to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 /// Strip markdown code fences if the LLM wrapped its output in them.
 fn strip_code_fences(text: &str) -> String {
     let trimmed = text.trim();
@@ -103,6 +116,21 @@ mod tests {
         assert_eq!(missing.len(), 2);
         assert_eq!(missing[0], "ability to check HTTP response headers");
         assert_eq!(missing[1], "ability to wait for async events");
+    }
+
+    #[test]
+    fn test_strip_preamble() {
+        let input = "This is a clap CLI — running without a subcommand will print help to stderr and exit with code 2. Let me write the spec:\n\n## Scenario: Test\n\n- When we run command `echo hi`";
+        let result = strip_preamble(input);
+        assert!(result.starts_with("## Scenario:"));
+        assert!(!result.contains("clap CLI"));
+    }
+
+    #[test]
+    fn test_strip_preamble_no_preamble() {
+        let input = "## Scenario: Test\n\n- When we run command `echo hi`";
+        let result = strip_preamble(input);
+        assert_eq!(result, input);
     }
 
     #[test]
