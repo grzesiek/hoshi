@@ -132,28 +132,43 @@ pub struct RunDef {
 
 ### Step Definitions (20)
 
+Steps fall into three categories:
+
+**Subprocess steps** — spawn a child process, capture stdout/stderr/exit_code into `StepContext`:
+
 | Name | Command | allow_failure |
 |------|---------|---------------|
 | `psql_seed` | `psql -f {file}` (env from {env_file}) | false |
 | `grpc_test` | `grpcurl -proto {proto_file} -plaintext localhost:50051 list` | false |
-| `http_request` | `curl -s -X {method} -H ... -d @{body_file} -w ... {url}` | false |
+| `http_request` | `curl -s -X {method} -H ... -d @{body_file} -w '\n%{http_code}' {url}` — runner parses last line as status, rest as body | false |
 | `shell_exec` | `sh -c {command}` | false |
-| `assert_status` | `test "$(cat /tmp/hoshi_last_status)" = "{status}"` | false |
-| `assert_body` | `diff {expected_file} /tmp/hoshi_last_body` | false |
-| `assert_output` | `diff {expected_file} /tmp/hoshi_last_output` | false |
-| `assert_exit_code` | `test "$(cat /tmp/hoshi_last_exit_code)" = "{code}"` | false |
-| `assert_file_exists` | `test -f {path}` | false |
 | `load_env` | `echo 'Environment loaded from {env_file}'` (env from {env_file}) | false |
-| `assert_stdout_contains` | `grep -qF -- "{expected}" /tmp/hoshi_last_output` | false |
-| `assert_stderr_contains` | `grep -qF -- "{expected}" /tmp/hoshi_last_stderr` | false |
 | `create_temp_dir` | `rm -rf {dir} && mkdir -p {dir}` | false |
 | `copy_fixture` | `mkdir -p "$(dirname "{dst}")" && cp "{src}" "{dst}"` | false |
-| `run_hoshi_in_dir` | `HOSHI="$(pwd)/target/debug/hoshi" && cd "{dir}" && "$HOSHI" {args}` | false |
-| `run_hoshi_in_dir_may_fail` | same + `2>&1` | **true** |
+| `run_command_in_dir` | `cd "{dir}" && {command}` — runner prepends `context.extra_paths` to PATH | false |
+| `run_command_in_dir_may_fail` | same + `2>&1` | **true** |
 | `shell_exec_allow_fail` | `sh -c {command} 2>&1` | **true** |
-| `assert_dir_exists` | `test -d {path}` | false |
-| `assert_file_contains` | `grep -qF -- "{expected}" "{path}"` | false |
-| `assert_stdout_not_contains` | `! grep -qF -- "{expected}" /tmp/hoshi_last_output` | false |
+
+**Built-in steps** — evaluated natively in Rust, no subprocess:
+
+| Name | Rust logic |
+|------|-----------|
+| `extend_path` | `canonicalize(working_dir.join(path))`, push to `context.extra_paths` |
+
+**Assertion steps** — evaluated in-memory against `StepContext`:
+
+| Name | Rust logic |
+|------|-----------|
+| `assert_exit_code` | `context.last_exit_code == {code}` |
+| `assert_stdout_contains` | `context.last_stdout.contains({expected})` |
+| `assert_stdout_not_contains` | `!context.last_stdout.contains({expected})` |
+| `assert_stderr_contains` | `context.last_stderr.contains({expected})` |
+| `assert_status` | `context.last_http_status == {status}` |
+| `assert_output` | `context.last_stdout == read({expected_file})` |
+| `assert_body` | `context.last_http_body == read({expected_file})` |
+| `assert_file_exists` | `working_dir.join({path}).is_file()` |
+| `assert_dir_exists` | `working_dir.join({path}).is_dir()` |
+| `assert_file_contains` | `read(working_dir.join({path})).contains({expected})` |
 
 ## Core Algorithms
 
@@ -165,13 +180,32 @@ pub struct RunDef {
 
 ### Step Execution (runner.rs)
 
+Each scenario gets a `StepContext` that carries state between steps:
+
+```rust
+pub struct StepContext {
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+    pub last_http_status: Option<String>,
+    pub last_http_body: Option<String>,
+    pub extra_paths: Vec<String>,
+}
+```
+
+Execution flow:
+
 1. Look up `RunDef` by name from the matched step
-2. Substitute `{param}` placeholders in command + args with captured values
-3. If `env_from` specified, load env file and set vars
-4. Spawn subprocess via `tokio::process::Command` with working dir = project root (parent of hoshi/)
-5. For non-assertion runs, capture stdout/stderr/exit code to `/tmp/hoshi_last_*` temp files
-6. Exit 0 = pass, non-zero = fail (unless `allow_failure` is true)
-7. Default 30s timeout per step
+2. If assertion (`assert_*`) → evaluate in-memory against `StepContext`, no subprocess
+3. If `extend_path` → canonicalize path, push to `context.extra_paths`, no subprocess
+4. Otherwise → substitute `{param}` placeholders, spawn subprocess:
+   a. If `env_from` specified, load env file and set vars
+   b. For `run_command_in_dir*`, prepend `context.extra_paths` to subprocess PATH
+   c. Spawn via `tokio::process::Command` with working dir = project root
+   d. Capture stdout/stderr/exit_code into `StepContext`
+   e. For `http_request`, parse last line as HTTP status, rest as body
+5. Exit 0 = pass, non-zero = fail (unless `allow_failure` is true)
+6. Default 30s timeout per step
 
 ### LLM Translation (hoshi-llm)
 
@@ -186,7 +220,7 @@ pub struct RunDef {
 To test error paths (e.g., `hoshi verify` on a failing spec should exit 1), we need steps where non-zero exit codes don't fail the step itself.
 
 `RunDef.allow_failure: bool` controls this. When true:
-- The runner still writes the real exit code to `/tmp/hoshi_last_exit_code`
+- The runner still captures the real exit code into `context.last_exit_code`
 - The step returns `StepResult::Passed` regardless of exit code
 - Subsequent `Then exit code is {code}` assertions can check the actual exit code
 
@@ -198,7 +232,7 @@ if output.status.success() || run_def.allow_failure {
 }
 ```
 
-The "may fail" runs also redirect stderr to stdout (`2>&1`) so that error messages (written to stderr by hoshi) appear in `/tmp/hoshi_last_output` and can be checked with `stdout contains` assertions.
+The "may fail" runs also redirect stderr to stdout (`2>&1`) so that error messages (written to stderr by hoshi) appear in `context.last_stdout` and can be checked with `stdout contains` assertions.
 
 Naming convention: `we run` = must succeed, `we try` = may fail.
 

@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 use colored::Colorize;
 use hoshi_core::markdown::{parse_markdown, resolve_scenarios};
 use hoshi_core::matcher::StepMatcher;
-use hoshi_core::runner::execute_step;
+use hoshi_core::runner::{execute_step, StepContext};
 use hoshi_core::spec::builtin_spec;
 use hoshi_core::types::{ScenarioResult, StepResult, VerifyResult};
 
@@ -94,6 +94,7 @@ async fn verify_file(
 
         let mut step_results = Vec::new();
         let mut scenario_failed = false;
+        let mut context = StepContext::new();
 
         for step in &scenario.steps {
             let step_display = format!("    {} {}", step.kind, step.text);
@@ -110,7 +111,7 @@ async fn verify_file(
                 continue;
             }
 
-            let result = execute_step(step, spec, working_dir).await;
+            let result = execute_step(step, spec, working_dir, &mut context).await;
 
             match result {
                 Ok(StepResult::Passed { duration_ms }) => {

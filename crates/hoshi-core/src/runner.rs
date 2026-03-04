@@ -10,11 +10,36 @@ use crate::types::{Step, StepResult};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
-/// Execute a single step by looking up its run definition and spawning a subprocess.
+/// In-memory state passed between steps within a scenario.
+pub struct StepContext {
+    pub last_stdout: String,
+    pub last_stderr: String,
+    pub last_exit_code: i32,
+    pub last_http_status: Option<String>,
+    pub last_http_body: Option<String>,
+    pub extra_paths: Vec<String>,
+}
+
+impl StepContext {
+    pub fn new() -> Self {
+        Self {
+            last_stdout: String::new(),
+            last_stderr: String::new(),
+            last_exit_code: 0,
+            last_http_status: None,
+            last_http_body: None,
+            extra_paths: Vec::new(),
+        }
+    }
+}
+
+/// Execute a single step by looking up its run definition.
+/// Assertions and extend_path are evaluated in-memory; other steps spawn subprocesses.
 pub async fn execute_step(
     step: &Step,
     spec: &HoshiSpec,
     working_dir: &Path,
+    context: &mut StepContext,
 ) -> Result<StepResult, HoshiError> {
     let run_def = spec
         .runs
@@ -22,6 +47,31 @@ pub async fn execute_step(
         .find(|r| r.name == step.run_name)
         .ok_or_else(|| HoshiError::UnknownRun(step.run_name.clone()))?;
 
+    // Handle assertions natively in Rust
+    if run_def.name.starts_with("assert_") {
+        return evaluate_assertion(&run_def.name, &step.params, context, working_dir);
+    }
+
+    // Handle extend_path natively
+    if run_def.name == "extend_path" {
+        let path = step.params.get("path").ok_or_else(|| {
+            HoshiError::ExecutionFailed("extend_path: missing 'path' param".to_string())
+        })?;
+        let full_path = working_dir.join(path);
+        let canonical = std::fs::canonicalize(&full_path).map_err(|e| {
+            HoshiError::ExecutionFailed(format!(
+                "extend_path: cannot resolve '{}': {}",
+                full_path.display(),
+                e
+            ))
+        })?;
+        context
+            .extra_paths
+            .push(canonical.to_string_lossy().to_string());
+        return Ok(StepResult::Passed { duration_ms: 0 });
+    }
+
+    // Subprocess execution for all other steps
     let command = substitute_params(&run_def.command, &step.params);
     let args: Vec<String> = run_def
         .args
@@ -37,6 +87,15 @@ pub async fn execute_step(
         if full_path.exists() {
             load_env_file(&full_path, &mut env_vars)?;
         }
+    }
+
+    // For run_command_in_dir*, prepend extra_paths to PATH
+    if (run_def.name == "run_command_in_dir" || run_def.name == "run_command_in_dir_may_fail")
+        && !context.extra_paths.is_empty()
+    {
+        let current_path = std::env::var("PATH").unwrap_or_default();
+        let extra = context.extra_paths.join(":");
+        env_vars.insert("PATH".to_string(), format!("{}:{}", extra, current_path));
     }
 
     let start = Instant::now();
@@ -56,28 +115,31 @@ pub async fn execute_step(
 
     match result {
         Ok(Ok(output)) => {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let exit_code = output.status.code().unwrap_or(-1);
 
-            // Only save outputs to temp files for non-assertion steps
-            // so that assertion steps can read the previous command's output
-            let is_assertion = run_def.name.starts_with("assert_");
-            if !is_assertion {
-                let _ = std::fs::write("/tmp/hoshi_last_output", stdout.as_ref());
-                let _ = std::fs::write("/tmp/hoshi_last_stderr", stderr.as_ref());
-                let _ = std::fs::write(
-                    "/tmp/hoshi_last_exit_code",
-                    output.status.code().unwrap_or(-1).to_string(),
-                );
+            // Update context with subprocess results
+            context.last_exit_code = exit_code;
 
-                // For http_request, extract status code from output
-                if run_def.name == "http_request" {
-                    // curl with -w '\n%{http_code}' puts status on last line
-                    let lines: Vec<&str> = stdout.trim().lines().collect();
-                    if let Some(status_line) = lines.last() {
-                        let _ = std::fs::write("/tmp/hoshi_last_status", status_line.trim());
-                    }
+            if run_def.name == "http_request" {
+                // Parse body + status from stdout.
+                // curl with -w '\n%{http_code}' puts status on the last line.
+                let trimmed = stdout.trim_end();
+                if let Some(last_newline) = trimmed.rfind('\n') {
+                    context.last_http_body = Some(trimmed[..last_newline].to_string());
+                    context.last_http_status =
+                        Some(trimmed[last_newline + 1..].trim().to_string());
+                } else {
+                    // No newline — entire output is just the status code (empty body)
+                    context.last_http_status = Some(trimmed.to_string());
+                    context.last_http_body = Some(String::new());
                 }
+                context.last_stdout = stdout;
+                context.last_stderr = stderr.clone();
+            } else {
+                context.last_stdout = stdout;
+                context.last_stderr = stderr.clone();
             }
 
             if output.status.success() || run_def.allow_failure {
@@ -85,7 +147,7 @@ pub async fn execute_step(
             } else {
                 Ok(StepResult::Failed {
                     duration_ms,
-                    stderr: stderr.to_string(),
+                    stderr,
                 })
             }
         }
@@ -94,6 +156,186 @@ pub async fn execute_step(
             command, e
         ))),
         Err(_) => Err(HoshiError::Timeout(DEFAULT_TIMEOUT_SECS)),
+    }
+}
+
+/// Evaluate an assertion step in-memory against the current StepContext.
+fn evaluate_assertion(
+    name: &str,
+    params: &HashMap<String, String>,
+    context: &StepContext,
+    working_dir: &Path,
+) -> Result<StepResult, HoshiError> {
+    let start = Instant::now();
+
+    let result = match name {
+        "assert_exit_code" => {
+            let expected = params
+                .get("code")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'code' param".into()))?;
+            let expected_code: i32 = expected.parse().map_err(|_| {
+                HoshiError::ExecutionFailed(format!("invalid exit code: {}", expected))
+            })?;
+            if context.last_exit_code == expected_code {
+                Ok(())
+            } else {
+                Err(format!(
+                    "expected exit code {}, got {}",
+                    expected_code, context.last_exit_code
+                ))
+            }
+        }
+        "assert_stdout_contains" => {
+            let expected = params
+                .get("expected")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'expected' param".into()))?;
+            if context.last_stdout.contains(expected.as_str()) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "stdout does not contain '{}'\nstdout was:\n{}",
+                    expected, context.last_stdout
+                ))
+            }
+        }
+        "assert_stdout_not_contains" => {
+            let expected = params
+                .get("expected")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'expected' param".into()))?;
+            if !context.last_stdout.contains(expected.as_str()) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "stdout should not contain '{}' but it does\nstdout was:\n{}",
+                    expected, context.last_stdout
+                ))
+            }
+        }
+        "assert_stderr_contains" => {
+            let expected = params
+                .get("expected")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'expected' param".into()))?;
+            if context.last_stderr.contains(expected.as_str()) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "stderr does not contain '{}'\nstderr was:\n{}",
+                    expected, context.last_stderr
+                ))
+            }
+        }
+        "assert_status" => {
+            let expected = params
+                .get("status")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'status' param".into()))?;
+            match &context.last_http_status {
+                Some(actual) if actual == expected => Ok(()),
+                Some(actual) => Err(format!("expected HTTP status {}, got {}", expected, actual)),
+                None => Err(format!(
+                    "expected HTTP status {}, but no HTTP request was made",
+                    expected
+                )),
+            }
+        }
+        "assert_output" => {
+            let expected_file = params.get("expected_file").ok_or_else(|| {
+                HoshiError::ExecutionFailed("missing 'expected_file' param".into())
+            })?;
+            let path = working_dir.join(expected_file);
+            let expected_content = std::fs::read_to_string(&path).map_err(|e| {
+                HoshiError::ExecutionFailed(format!(
+                    "cannot read expected file '{}': {}",
+                    path.display(),
+                    e
+                ))
+            })?;
+            if context.last_stdout == expected_content {
+                Ok(())
+            } else {
+                Err(format!(
+                    "output does not match {}\nexpected:\n{}\nactual:\n{}",
+                    expected_file, expected_content, context.last_stdout
+                ))
+            }
+        }
+        "assert_body" => {
+            let expected_file = params.get("expected_file").ok_or_else(|| {
+                HoshiError::ExecutionFailed("missing 'expected_file' param".into())
+            })?;
+            let path = working_dir.join(expected_file);
+            let expected_content = std::fs::read_to_string(&path).map_err(|e| {
+                HoshiError::ExecutionFailed(format!(
+                    "cannot read expected file '{}': {}",
+                    path.display(),
+                    e
+                ))
+            })?;
+            match &context.last_http_body {
+                Some(actual) if *actual == expected_content => Ok(()),
+                Some(actual) => Err(format!(
+                    "body does not match {}\nexpected:\n{}\nactual:\n{}",
+                    expected_file, expected_content, actual
+                )),
+                None => Err("no HTTP body available".to_string()),
+            }
+        }
+        "assert_file_exists" => {
+            let file_path = params
+                .get("path")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'path' param".into()))?;
+            let full = working_dir.join(file_path);
+            if full.is_file() {
+                Ok(())
+            } else {
+                Err(format!("file '{}' does not exist", full.display()))
+            }
+        }
+        "assert_dir_exists" => {
+            let dir_path = params
+                .get("path")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'path' param".into()))?;
+            let full = working_dir.join(dir_path);
+            if full.is_dir() {
+                Ok(())
+            } else {
+                Err(format!("directory '{}' does not exist", full.display()))
+            }
+        }
+        "assert_file_contains" => {
+            let file_path = params
+                .get("path")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'path' param".into()))?;
+            let expected = params
+                .get("expected")
+                .ok_or_else(|| HoshiError::ExecutionFailed("missing 'expected' param".into()))?;
+            let full = working_dir.join(file_path);
+            let content = std::fs::read_to_string(&full).map_err(|e| {
+                HoshiError::ExecutionFailed(format!(
+                    "cannot read file '{}': {}",
+                    full.display(),
+                    e
+                ))
+            })?;
+            if content.contains(expected.as_str()) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "file '{}' does not contain '{}'\nfile content:\n{}",
+                    file_path, expected, content
+                ))
+            }
+        }
+        _ => Err(format!("unknown assertion: {}", name)),
+    };
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(()) => Ok(StepResult::Passed { duration_ms }),
+        Err(msg) => Ok(StepResult::Failed {
+            duration_ms,
+            stderr: msg,
+        }),
     }
 }
 
@@ -158,6 +400,132 @@ mod tests {
         assert_eq!(vars["DB_PORT"], "5432");
         assert_eq!(vars["DB_NAME"], "testdb");
         assert!(!vars.contains_key("# comment"));
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_assert_exit_code_pass() {
+        let ctx = StepContext {
+            last_exit_code: 0,
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("code".to_string(), "0".to_string());
+        let result =
+            evaluate_assertion("assert_exit_code", &params, &ctx, Path::new(".")).unwrap();
+        assert!(result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_exit_code_fail() {
+        let ctx = StepContext {
+            last_exit_code: 1,
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("code".to_string(), "0".to_string());
+        let result =
+            evaluate_assertion("assert_exit_code", &params, &ctx, Path::new(".")).unwrap();
+        assert!(!result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_stdout_contains_pass() {
+        let ctx = StepContext {
+            last_stdout: "hello world\n".to_string(),
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("expected".to_string(), "hello".to_string());
+        let result =
+            evaluate_assertion("assert_stdout_contains", &params, &ctx, Path::new(".")).unwrap();
+        assert!(result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_stdout_contains_fail() {
+        let ctx = StepContext {
+            last_stdout: "hello world\n".to_string(),
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("expected".to_string(), "goodbye".to_string());
+        let result =
+            evaluate_assertion("assert_stdout_contains", &params, &ctx, Path::new(".")).unwrap();
+        assert!(!result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_stdout_not_contains_pass() {
+        let ctx = StepContext {
+            last_stdout: "hello world\n".to_string(),
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("expected".to_string(), "goodbye".to_string());
+        let result =
+            evaluate_assertion("assert_stdout_not_contains", &params, &ctx, Path::new("."))
+                .unwrap();
+        assert!(result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_stderr_contains_pass() {
+        let ctx = StepContext {
+            last_stderr: "error: something went wrong\n".to_string(),
+            ..StepContext::new()
+        };
+        let mut params = HashMap::new();
+        params.insert("expected".to_string(), "something went wrong".to_string());
+        let result =
+            evaluate_assertion("assert_stderr_contains", &params, &ctx, Path::new(".")).unwrap();
+        assert!(result.is_passed());
+    }
+
+    #[test]
+    fn test_assert_file_exists_pass() {
+        let dir = std::env::temp_dir().join("hoshi_test_assert_file");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("test.txt");
+        std::fs::write(&file, "content").unwrap();
+
+        let mut params = HashMap::new();
+        params.insert("path".to_string(), "test.txt".to_string());
+        let result = evaluate_assertion("assert_file_exists", &params, &StepContext::new(), &dir)
+            .unwrap();
+        assert!(result.is_passed());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_assert_dir_exists_pass() {
+        let dir = std::env::temp_dir().join("hoshi_test_assert_dir");
+        std::fs::create_dir_all(dir.join("subdir")).unwrap();
+
+        let mut params = HashMap::new();
+        params.insert("path".to_string(), "subdir".to_string());
+        let result =
+            evaluate_assertion("assert_dir_exists", &params, &StepContext::new(), &dir).unwrap();
+        assert!(result.is_passed());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_assert_file_contains_pass() {
+        let dir = std::env::temp_dir().join("hoshi_test_assert_file_contains");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("data.txt"), "line1\nline2\nline3\n").unwrap();
+
+        let mut params = HashMap::new();
+        params.insert("path".to_string(), "data.txt".to_string());
+        params.insert("expected".to_string(), "line2".to_string());
+        let result =
+            evaluate_assertion("assert_file_contains", &params, &StepContext::new(), &dir)
+                .unwrap();
+        assert!(result.is_passed());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
