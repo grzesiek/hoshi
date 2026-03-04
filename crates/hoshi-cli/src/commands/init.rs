@@ -36,12 +36,6 @@ pub fn run() -> Result<()> {
         .context("Failed to write example.md")?;
 
     println!("{} Created hoshi/ directory with example.md", "✓".green().bold());
-    println!();
-    println!("Next steps:");
-    println!("  1. Edit {} to describe your behavior", "hoshi/example.md".cyan());
-    println!("  2. Run {} to see available step patterns", "hoshi spec".cyan());
-    println!("  3. Run {} to translate your descriptions", "hoshi translate".cyan());
-    println!("  4. Run {} to execute the specs", "hoshi verify".cyan());
 
     Ok(())
 }

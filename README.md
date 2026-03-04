@@ -65,7 +65,7 @@ When a user provides a wrong password, they should see an error message.
 | Command | Description |
 |---------|-------------|
 | `hoshi init` | Create `hoshi/` directory with example.md |
-| `hoshi spec` | Print available step patterns and runs |
+| `hoshi spec` | Print available step patterns and step definitions |
 | `hoshi translate [file]` | Translate prompts to specs using LLM |
 | `hoshi verify [file]` | Execute specs deterministically |
 

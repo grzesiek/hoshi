@@ -8,7 +8,7 @@ pub fn run() -> Result<()> {
     println!("{}", format!("Hoshi Spec Definition v{}", spec.version).bold());
     println!();
 
-    println!("{}", "Steps:".bold().underline());
+    println!("{}", "Step Patterns:".bold().underline());
     for step in &spec.steps {
         let kind_str = match step.kind {
             hoshi_core::types::StepKind::Given => "given".cyan(),
@@ -24,7 +24,7 @@ pub fn run() -> Result<()> {
         println!();
     }
 
-    println!("{}", "Runs:".bold().underline());
+    println!("{}", "Step Definitions:".bold().underline());
     for run in &spec.runs {
         let args = run.args.join(" ");
         let env_note = run

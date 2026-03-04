@@ -473,7 +473,7 @@ impl HoshiSpec {
             self.version
         ));
 
-        out.push_str("Steps:\n");
+        out.push_str("Step Patterns:\n");
         for step in &self.steps {
             let kind = match step.kind {
                 StepKind::Given => "given",
@@ -486,7 +486,7 @@ impl HoshiSpec {
             ));
         }
 
-        out.push_str("Runs:\n");
+        out.push_str("Step Definitions:\n");
         for run in &self.runs {
             let args = run.args.join(" ");
             let env_note = run
@@ -536,7 +536,7 @@ mod tests {
         let spec = builtin_spec();
         let display = spec.display();
         assert!(display.contains("Hoshi Spec Definition"));
-        assert!(display.contains("Steps:"));
-        assert!(display.contains("Runs:"));
+        assert!(display.contains("Step Patterns:"));
+        assert!(display.contains("Step Definitions:"));
     }
 }

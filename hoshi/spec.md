@@ -1,6 +1,6 @@
 # Spec Command
 
-The `hoshi spec` command prints all available step definitions and run
+The `hoshi spec` command prints all available step patterns and step
 definitions that can be used in hoshi spec files.
 
 <!-- hoshi:spec -->
@@ -12,7 +12,7 @@ definitions that can be used in hoshi spec files.
 - Then stdout contains `we run command`
 - Then stdout contains `exit code is`
 
-## Scenario: Spec prints run definitions
+## Scenario: Spec prints step definitions
 
 - When we run command `./target/debug/hoshi spec`
 - Then stdout contains `shell_exec`

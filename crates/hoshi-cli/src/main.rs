@@ -18,7 +18,7 @@ enum Commands {
     /// Create hoshi/ directory with example.md in current project
     Init,
 
-    /// Print the built-in spec definition (available sentences + runs)
+    /// Print the built-in spec definition (step patterns + step definitions)
     Spec,
 
     /// Translate markdown prompt to executable spec using LLM

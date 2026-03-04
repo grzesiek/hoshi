@@ -2,7 +2,7 @@
 
 ## Overview
 
-Hoshi is a BDD framework where users write natural language behavior descriptions in markdown, translate them to executable Given/When/Then specs via LLM, then run those specs deterministically. The spec definition (sentence patterns and run mappings) is compiled into the binary — no config file to maintain.
+Hoshi is a BDD framework where users write natural language behavior descriptions in markdown, translate them to executable Given/When/Then specs via LLM, then run those specs deterministically. The spec definition (step patterns and step definition mappings) is compiled into the binary — no config file to maintain.
 
 ## Project Structure
 
@@ -128,7 +128,7 @@ pub struct RunDef {
 | Then  | `file {path} contains {expected}` | `assert_file_contains` |
 | Then  | `stdout does not contain {expected}` | `assert_stdout_not_contains` |
 
-### Run Definitions (20)
+### Step Definitions (20)
 
 | Name | Command | allow_failure |
 |------|---------|---------------|
@@ -207,7 +207,7 @@ Hoshi tests itself using its own `hoshi verify` against specs in `hoshi/`. Test 
 | File | Scenarios | What it tests |
 |------|-----------|---------------|
 | `hoshi/init.md` | 2 | Directory creation, duplicate warning |
-| `hoshi/spec.md` | 2 | Step/run listing in output |
+| `hoshi/spec.md` | 2 | Step pattern/step definition listing in output |
 | `hoshi/verify.md` | 6 | Pass/fail/single-file/filter/no-dir/no-spec |
 | `hoshi/translate.md` | 2 | Missing API key, nonexistent file |
 
@@ -220,7 +220,7 @@ Fixture files in `tests/fixtures/` provide controlled inputs (a passing spec, a 
 | Command | Description |
 |---------|-------------|
 | `hoshi init` | Create `hoshi/` directory with `example.md` |
-| `hoshi spec` | Print built-in spec definition (steps + runs) |
+| `hoshi spec` | Print built-in spec definition (step patterns + step definitions) |
 | `hoshi translate [file]` | Translate prompts to specs using LLM |
 | `hoshi verify [file]` | Execute specs deterministically |
 

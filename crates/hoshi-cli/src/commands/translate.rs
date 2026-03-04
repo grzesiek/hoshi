@@ -5,13 +5,10 @@ use colored::Colorize;
 use hoshi_core::markdown::{inject_spec, parse_markdown};
 use hoshi_core::matcher::StepMatcher;
 use hoshi_core::spec::builtin_spec;
-use hoshi_llm::translate_prompt;
+use hoshi_llm::{translate_prompt, LlmBackend};
 
 pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
-    let api_key = std::env::var("ANTHROPIC_API_KEY").context(
-        "ANTHROPIC_API_KEY environment variable is required for translate.\n\
-         Set it with: export ANTHROPIC_API_KEY=your-key-here",
-    )?;
+    let backend = resolve_backend(model)?;
 
     let spec = builtin_spec();
     let matcher = StepMatcher::from_spec(&spec)?;
@@ -23,19 +20,53 @@ pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
         return Ok(());
     }
 
-    let model = model.unwrap_or("claude-sonnet-4-20250514");
-
     for file_path in &files {
-        translate_file(file_path, &api_key, model, &spec, &matcher).await?;
+        translate_file(file_path, &backend, &spec, &matcher).await?;
     }
 
     Ok(())
 }
 
+/// Determine which LLM backend to use:
+/// 1. If ANTHROPIC_API_KEY is set, use the API directly.
+/// 2. If `claude` CLI is available on PATH, shell out to it.
+/// 3. Otherwise, return an error.
+fn resolve_backend(model: Option<&str>) -> Result<LlmBackend<'static>> {
+    if let Ok(api_key) = std::env::var("ANTHROPIC_API_KEY") {
+        let model = model.unwrap_or("claude-sonnet-4-20250514");
+        // Leak the strings so they live for 'static — these are one-shot CLI values.
+        let api_key: &'static str = Box::leak(api_key.into_boxed_str());
+        let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+        return Ok(LlmBackend::Api { api_key, model });
+    }
+
+    if claude_cli_available() {
+        return Ok(LlmBackend::Cli);
+    }
+
+    anyhow::bail!(
+        "No LLM backend available.\n\
+         Either set ANTHROPIC_API_KEY or install the `claude` CLI.\n\
+         \n\
+         Option 1: export ANTHROPIC_API_KEY=your-key-here\n\
+         Option 2: install `claude` from https://docs.anthropic.com/en/docs/claude-code"
+    )
+}
+
+/// Check whether the `claude` CLI binary is available on PATH.
+fn claude_cli_available() -> bool {
+    std::process::Command::new("claude")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 async fn translate_file(
     file_path: &Path,
-    api_key: &str,
-    model: &str,
+    backend: &LlmBackend<'_>,
     spec: &hoshi_core::spec::HoshiSpec,
     matcher: &StepMatcher,
 ) -> Result<()> {
@@ -50,7 +81,7 @@ async fn translate_file(
         file_path.display()
     );
 
-    let spec_content = translate_prompt(&md.prompt, spec, api_key, model).await?;
+    let spec_content = translate_prompt(&md.prompt, spec, backend).await?;
 
     // Validate generated steps match known patterns
     let test_md = format!("# Validation\n\n<!-- hoshi:spec -->\n\n{}", spec_content);

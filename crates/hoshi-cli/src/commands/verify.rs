@@ -115,10 +115,10 @@ async fn verify_file(
             match result {
                 Ok(StepResult::Passed { duration_ms }) => {
                     println!(
-                        "{} ... {} ({:.1}s)",
+                        "{} ... {} ({}ms)",
                         step_display,
                         "OK".green().bold(),
-                        duration_ms as f64 / 1000.0
+                        duration_ms
                     );
                     step_results.push((step.clone(), StepResult::Passed { duration_ms }));
                 }

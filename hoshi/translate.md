@@ -5,10 +5,11 @@ descriptions into executable hoshi specs.
 
 <!-- hoshi:spec -->
 
-## Scenario: Translate without API key
+## Scenario: Translate without API key or claude CLI
 
-- When we try command `unset ANTHROPIC_API_KEY && ./target/debug/hoshi translate`
+- When we try command `unset ANTHROPIC_API_KEY && PATH= ./target/debug/hoshi translate`
 - Then stdout contains `ANTHROPIC_API_KEY`
+- Then stdout contains `claude`
 
 ## Scenario: Translate nonexistent file
 
