@@ -1,1 +1,74 @@
-# Hoshi - Behavior Driven Development for AI era
+# Hoshi — Behavior Driven Development for the AI Era
+
+Hoshi is a BDD framework that uses LLMs to translate natural language behavior descriptions into structured, executable specs. Once translated and human-reviewed, specs run deterministically with no LLM needed.
+
+Unlike traditional BDD frameworks (Cucumber, etc.) that require manually writing Gherkin specs AND step definitions, Hoshi eliminates the spec-writing step entirely.
+
+## How It Works
+
+1. **Write** behavior descriptions in plain English in a markdown file
+2. **Translate** them into executable Given/When/Then specs using `hoshi translate` (LLM-powered, one-time)
+3. **Review** the generated specs and commit them
+4. **Verify** deterministically with `hoshi verify` — no LLM needed at runtime
+
+## Quick Start
+
+```bash
+# Initialize hoshi in your project
+hoshi init
+
+# Translate descriptions to executable specs (requires ANTHROPIC_API_KEY or claude CLI)
+export ANTHROPIC_API_KEY=your-key-here
+hoshi translate
+
+# Run the specs
+hoshi verify
+```
+
+## Markdown File Format
+
+First write the spec in natural language:
+
+```markdown
+# Login Behavior
+
+Users should be able to log in with valid credentials.
+When a user provides a wrong password, they should see an error message.
+```
+
+Run `hoshi translate` to get this translated into human readable spec which can
+be deterministally executed. Everything below `<!-- hoshi:spec -->` is added by
+`hoshi translate`.
+
+```markdown
+# Login Behavior
+
+Users should be able to log in with valid credentials.
+When a user provides a wrong password, they should see an error message.
+
+1. Seed db using testdata/users.sql.
+2. Sign in with valid credentials.
+3. Ysers should successfully sign in.
+
+<!-- hoshi:spec -->
+
+## Scenario: Successful login
+
+- Given database is seeded with `testdata/users.sql` using credentials in `.env`
+- When we send POST to `/api/login` with body from `testdata/valid_login.json`
+- Then response status is `200`
+- Then response body matches `data/login_success.json`
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `hoshi init` | Create `hoshi/` directory with example.md |
+| `hoshi spec` | Print available step patterns and step definitions |
+| `hoshi translate [file]` | Translate prompts to specs using LLM |
+| `hoshi verify [file]` | Execute specs deterministically |
+
+## License
+
+MIT
