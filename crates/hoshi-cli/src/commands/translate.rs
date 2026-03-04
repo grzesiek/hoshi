@@ -38,9 +38,10 @@ pub async fn run(file: Option<&str>, model: Option<&str>, force: bool) -> Result
     }
 
     let backend = resolve_backend(model)?;
+    let context = load_project_context();
 
     for file_path in &to_translate {
-        translate_file(file_path, &backend, &spec).await?;
+        translate_file(file_path, &backend, &spec, context.as_deref()).await?;
     }
 
     Ok(())
@@ -87,6 +88,7 @@ async fn translate_file(
     file_path: &Path,
     backend: &LlmBackend<'_>,
     spec: &hoshi_core::spec::HoshiSpec,
+    context: Option<&str>,
 ) -> Result<()> {
     let content =
         std::fs::read_to_string(file_path).context(format!("Failed to read {}", file_path.display()))?;
@@ -103,7 +105,7 @@ async fn translate_file(
         spec: spec_content,
         warnings,
         missing_steps,
-    } = translate_prompt(&md.prompt, spec, backend).await?;
+    } = translate_prompt(&md.prompt, spec, backend, context).await?;
 
     for warning in &warnings {
         println!("  {} {}", "⚠".yellow(), warning);
@@ -135,6 +137,26 @@ async fn translate_file(
     Ok(())
 }
 
+/// Load project context from AGENTS.md (project root) and hoshi/CONTEXT.md.
+/// Returns the combined content, or None if neither file exists.
+fn load_project_context() -> Option<String> {
+    let mut parts = Vec::new();
+
+    if let Ok(content) = std::fs::read_to_string("AGENTS.md") {
+        parts.push(content);
+    }
+
+    if let Ok(content) = std::fs::read_to_string("hoshi/CONTEXT.md") {
+        parts.push(content);
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("\n\n"))
+    }
+}
+
 fn collect_files(file: Option<&str>) -> Result<Vec<PathBuf>> {
     match file {
         Some(path) => {
@@ -152,7 +174,10 @@ fn collect_files(file: Option<&str>) -> Result<Vec<PathBuf>> {
             let mut files: Vec<PathBuf> = std::fs::read_dir(hoshi_dir)?
                 .filter_map(|e| e.ok())
                 .map(|e| e.path())
-                .filter(|p| p.extension().map_or(false, |ext| ext == "md"))
+                .filter(|p| {
+                    p.extension().map_or(false, |ext| ext == "md")
+                        && p.file_name().map_or(true, |name| name != "CONTEXT.md")
+                })
                 .collect();
             files.sort();
             Ok(files)

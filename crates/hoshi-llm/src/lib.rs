@@ -32,8 +32,9 @@ pub async fn translate_prompt(
     prompt_text: &str,
     spec: &HoshiSpec,
     backend: &LlmBackend<'_>,
+    context: Option<&str>,
 ) -> Result<TranslateResult> {
-    let system_prompt = build_system_prompt(spec);
+    let system_prompt = build_system_prompt(spec, context);
     let user_message = build_user_message(prompt_text);
 
     let raw_output = match backend {

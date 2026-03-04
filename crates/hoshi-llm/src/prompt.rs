@@ -2,7 +2,7 @@ use hoshi_core::spec::HoshiSpec;
 use hoshi_core::types::StepKind;
 
 /// Build the system prompt for the LLM that instructs it how to generate specs.
-pub fn build_system_prompt(spec: &HoshiSpec) -> String {
+pub fn build_system_prompt(spec: &HoshiSpec, context: Option<&str>) -> String {
     let mut prompt = String::new();
 
     prompt.push_str("You are a BDD (Behavior Driven Development) spec generator for the Hoshi framework.\n\n");
@@ -25,6 +25,12 @@ pub fn build_system_prompt(spec: &HoshiSpec) -> String {
     prompt.push_str("   - description of missing step pattern 2\n");
     prompt.push_str("   -->\n");
     prompt.push_str("   Generate the scenarios you CAN express with available patterns, then append this comment.\n\n");
+
+    if let Some(ctx) = context {
+        prompt.push_str("PROJECT CONTEXT:\n\n");
+        prompt.push_str(ctx);
+        prompt.push_str("\n\n");
+    }
 
     prompt.push_str("AVAILABLE STEP PATTERNS:\n\n");
 

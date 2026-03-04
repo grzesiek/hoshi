@@ -187,7 +187,10 @@ fn collect_files(file: Option<&str>) -> Result<Vec<PathBuf>> {
             let mut files: Vec<PathBuf> = std::fs::read_dir(hoshi_dir)?
                 .filter_map(|e| e.ok())
                 .map(|e| e.path())
-                .filter(|p| p.extension().map_or(false, |ext| ext == "md"))
+                .filter(|p| {
+                    p.extension().map_or(false, |ext| ext == "md")
+                        && p.file_name().map_or(true, |name| name != "CONTEXT.md")
+                })
                 .collect();
             files.sort();
             Ok(files)

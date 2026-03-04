@@ -210,10 +210,22 @@ Execution flow:
 ### LLM Translation (hoshi-llm)
 
 1. Read prompt section from markdown + get built-in spec definition
-2. Construct system prompt listing available step patterns
-3. Resolve LLM backend: if `ANTHROPIC_API_KEY` is set, use Anthropic Messages API (default model: `claude-sonnet-4-20250514`); otherwise if `claude` CLI is on PATH, shell out to it; otherwise error
-4. Validate each generated step matches a known pattern
-5. Append/replace spec section in markdown file
+2. Load project context from `AGENTS.md` (project root) and `hoshi/CONTEXT.md` if they exist
+3. Construct system prompt listing available step patterns, with project context injected as a `PROJECT CONTEXT` section when available
+4. Resolve LLM backend: if `ANTHROPIC_API_KEY` is set, use Anthropic Messages API (default model: `claude-sonnet-4-20250514`); otherwise if `claude` CLI is on PATH, shell out to it; otherwise error
+5. Validate each generated step matches a known pattern
+6. Append/replace spec section in markdown file
+
+### Project Context Files
+
+Two optional files provide project-specific context to the LLM during translation:
+
+- **`AGENTS.md`** (project root) — General project context for AI agents (binary locations, conventions, architecture notes). Follows the common `AGENTS.md` convention.
+- **`hoshi/CONTEXT.md`** — Hoshi-specific context that lives alongside the spec files. Useful for testing conventions, fixture paths, environment details.
+
+Both files are read at translation time and their content is included in the LLM system prompt as a `PROJECT CONTEXT` section, between the rules and the available step patterns. This lets users write natural descriptions like "running hoshi without a subcommand prints help" and have the LLM know to use `./target/debug/hoshi` as the binary path.
+
+`hoshi/CONTEXT.md` is excluded from file collection by `verify`, `list`, and `translate` commands — it is never treated as a spec file.
 
 ## Key Design Decision: `allow_failure`
 
