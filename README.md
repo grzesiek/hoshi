@@ -53,14 +53,15 @@ First write the spec in natural language:
 Users should be able to log in with valid credentials.
 hen a user provides a wrong password, they should see an error message.
 
-1. Seed db using testdata/users.sql.
+1. Seed db using existing fixtures.
 2. Sign in with valid credentials.
 3. User should successfully sign in.
 ```
 
-Run `hoshi translate` to get this translated into human readable spec which can
-be deterministally executed. Everything below `<!-- hoshi:spec -->` is added by
-`hoshi translate`.
+Run `hoshi translate` to get this translated spec into human readable format
+which can be deterministally executed.
+
+Everything below `<!-- hoshi:spec -->` is added by `hoshi translate`.
 
 ```markdown
 # Login Behavior
@@ -68,7 +69,7 @@ be deterministally executed. Everything below `<!-- hoshi:spec -->` is added by
 Users should be able to log in with valid credentials.
 When a user provides a wrong password, they should see an error message.
 
-1. Seed db using testdata/users.sql.
+1. Seed db using data/users.sql.
 2. Sign in with valid credentials.
 3. User should successfully sign in.
 
@@ -76,8 +77,9 @@ When a user provides a wrong password, they should see an error message.
 
 ## Scenario: Successful login
 
-- Given database is seeded with `testdata/users.sql` using credentials in `.env`
-- When we send POST to `/api/login` with body from `testdata/valid_login.json`
+- Given environment is loaded from `.env`
+- Given database is seeded with `data/users.sql`
+- When we send POST to `/api/login` with body from `data/login.json`
 - Then response status is `200`
 - Then response body matches `data/login_success.json`
 ```

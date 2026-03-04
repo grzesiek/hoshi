@@ -49,7 +49,7 @@ impl StepMatcher {
     }
 }
 
-/// Compile a step pattern like "database is seeded with {file} using credentials in {env_file}"
+/// Compile a step pattern like "database is seeded with {file}"
 /// into a regex that matches text with backtick-wrapped parameters.
 fn compile_pattern(step_def: &StepDef) -> Result<CompiledPattern, HoshiError> {
     let mut param_names = Vec::new();
@@ -104,12 +104,11 @@ mod tests {
         let matcher = StepMatcher::from_spec(&spec).unwrap();
 
         let (run, params) = matcher
-            .match_step("database is seeded with `data/users.sql` using credentials in `.env`")
+            .match_step("database is seeded with `data/users.sql`")
             .unwrap();
 
         assert_eq!(run, "psql_seed");
         assert_eq!(params["file"], "data/users.sql");
-        assert_eq!(params["env_file"], ".env");
     }
 
     #[test]

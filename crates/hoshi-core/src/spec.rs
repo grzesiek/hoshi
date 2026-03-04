@@ -41,17 +41,13 @@ pub fn builtin_spec() -> HoshiSpec {
         version: "0.1.0".to_string(),
         steps: vec![
             StepDef {
-                pattern: "database is seeded with {file} using credentials in {env_file}".to_string(),
+                pattern: "database is seeded with {file}".to_string(),
                 kind: StepKind::Given,
                 run: "psql_seed".to_string(),
                 params: vec![
                     ParamDef {
                         name: "file".to_string(),
                         description: "Path to SQL seed file".to_string(),
-                    },
-                    ParamDef {
-                        name: "env_file".to_string(),
-                        description: "Path to env file with database credentials".to_string(),
                     },
                 ],
             },
@@ -275,7 +271,7 @@ pub fn builtin_spec() -> HoshiSpec {
                 name: "psql_seed".to_string(),
                 command: "psql".to_string(),
                 args: vec!["-f".to_string(), "{file}".to_string()],
-                env_from: Some("{env_file}".to_string()),
+                env_from: None,
                 allow_failure: false,
             },
             RunDef {

@@ -175,7 +175,8 @@ Users should be able to log in with valid credentials.
 
 ## Scenario: Successful login
 
-- Given database is seeded with `data/users.sql` using credentials in `.env`
+- Given environment is loaded from `.env`
+- Given database is seeded with `data/users.sql`
 - When we send POST to `/api/login` with body from `data/valid_login.json`
 - Then response status is `200`
 "#;
@@ -185,7 +186,7 @@ Users should be able to log in with valid credentials.
         assert!(result.spec.is_some());
         assert_eq!(result.scenarios.len(), 1);
         assert_eq!(result.scenarios[0].name, "Successful login");
-        assert_eq!(result.scenarios[0].steps.len(), 3);
+        assert_eq!(result.scenarios[0].steps.len(), 4);
     }
 
     #[test]

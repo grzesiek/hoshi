@@ -64,7 +64,8 @@ Users should be able to log in with valid credentials.
 
 ## Scenario: Successful login
 
-- Given database is seeded with `data/users.sql` using credentials in `.env`
+- Given environment is loaded from `.env`
+- Given database is seeded with `data/users.sql`
 - When we send POST to `/api/login` with body from `data/valid_login.json`
 - Then response status is `200`
 ```
@@ -109,7 +110,7 @@ pub struct RunDef {
 
 | Kind  | Pattern | Run |
 |-------|---------|-----|
-| Given | `database is seeded with {file} using credentials in {env_file}` | `psql_seed` |
+| Given | `database is seeded with {file}` | `psql_seed` |
 | Given | `file {path} exists` | `assert_file_exists` |
 | Given | `environment is loaded from {env_file}` | `load_env` |
 | Given | `a temp directory {dir}` | `create_temp_dir` |
@@ -138,7 +139,7 @@ Steps fall into three categories:
 
 | Name | Command | allow_failure |
 |------|---------|---------------|
-| `psql_seed` | `psql -f {file}` (env from {env_file}) | false |
+| `psql_seed` | `psql -f {file}` (uses `context.env_vars` from prior `load_env`) | false |
 | `grpc_test` | `grpcurl -proto {proto_file} -plaintext localhost:50051 list` | false |
 | `shell_exec` | `sh -c {command}` | false |
 | `run_command_in_dir` | `cd "{dir}" && {command}` — runner prepends `context.extra_paths` to PATH | false |

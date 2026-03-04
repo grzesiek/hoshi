@@ -56,7 +56,8 @@ pub fn build_system_prompt(spec: &HoshiSpec, context: Option<&str>) -> String {
 
     prompt.push_str("EXAMPLE OUTPUT:\n\n");
     prompt.push_str("## Scenario: Successful data retrieval\n\n");
-    prompt.push_str("- Given database is seeded with `data/seed.sql` using credentials in `.env`\n");
+    prompt.push_str("- Given environment is loaded from `.env`\n");
+    prompt.push_str("- Given database is seeded with `data/seed.sql`\n");
     prompt.push_str("- When we run command `curl -s http://localhost:8080/api/data`\n");
     prompt.push_str("- Then exit code is `0`\n");
     prompt.push_str("- Then stdout contains `expected_value`\n");
