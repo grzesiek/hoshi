@@ -82,6 +82,14 @@ When a user provides a wrong password, they should see an error message.
 - Then response body matches `data/login_success.json`
 ```
 
+## Project Context
+
+You can provide project-specific context to improve LLM translations by creating
+`AGENTS.md` in the project root or `hoshi/CONTEXT.md` alongside your specs.
+Their content is included in the LLM prompt during `hoshi translate`, so the LLM
+knows things like where your binary lives, what fixtures are available, or which
+conventions to follow. `hoshi/CONTEXT.md` is never treated as a spec file.
+
 ## Commands
 
 | Command | Description |
