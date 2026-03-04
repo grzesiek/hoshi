@@ -7,9 +7,18 @@ descriptions into executable hoshi specs.
 
 ## Scenario: Translate without API key or claude CLI
 
-- When we try command `unset ANTHROPIC_API_KEY && PATH= ./target/debug/hoshi translate`
+- When we try command `unset ANTHROPIC_API_KEY && PATH= ./target/debug/hoshi translate hoshi/fixtures/no_spec.md`
 - Then stdout contains `ANTHROPIC_API_KEY`
 - Then stdout contains `claude`
+
+## Scenario: Skip already translated file
+
+- Given PATH includes `./target/debug`
+- Given a temp directory `/tmp/hoshi_test_translate_skip`
+- Given fixture `hoshi/fixtures/passing_spec.md` is copied to `/tmp/hoshi_test_translate_skip/hoshi/spec.md`
+- When we run command `hoshi translate` in `/tmp/hoshi_test_translate_skip`
+- Then exit code is `0`
+- Then stdout contains `already translated`
 
 ## Scenario: Translate nonexistent file
 

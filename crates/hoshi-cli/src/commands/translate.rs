@@ -6,9 +6,7 @@ use hoshi_core::markdown::{inject_spec, parse_markdown};
 use hoshi_core::spec::builtin_spec;
 use hoshi_llm::{translate_prompt, LlmBackend, TranslateResult};
 
-pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
-    let backend = resolve_backend(model)?;
-
+pub async fn run(file: Option<&str>, model: Option<&str>, force: bool) -> Result<()> {
     let spec = builtin_spec();
 
     let files = collect_files(file)?;
@@ -18,7 +16,30 @@ pub async fn run(file: Option<&str>, model: Option<&str>) -> Result<()> {
         return Ok(());
     }
 
+    // Skip already-translated files unless --force
+    let mut to_translate = Vec::new();
     for file_path in &files {
+        let content = std::fs::read_to_string(file_path)
+            .context(format!("Failed to read {}", file_path.display()))?;
+        let md = parse_markdown(&content)?;
+        if md.spec.is_some() && !force {
+            println!(
+                "{} {} — already translated, skipping (use --force to re-translate)",
+                "⏭".cyan(),
+                file_path.display()
+            );
+        } else {
+            to_translate.push(file_path.clone());
+        }
+    }
+
+    if to_translate.is_empty() {
+        return Ok(());
+    }
+
+    let backend = resolve_backend(model)?;
+
+    for file_path in &to_translate {
         translate_file(file_path, &backend, &spec).await?;
     }
 

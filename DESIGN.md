@@ -212,9 +212,9 @@ Hoshi tests itself using its own `hoshi verify` against specs in `hoshi/`. Test 
 | `hoshi/spec.md` | 2 | Step pattern/step definition listing in output |
 | `hoshi/list.md` | 2 | List all scenarios, list single file |
 | `hoshi/verify.md` | 7 | Pass/fail/single-file/filter/no-dir/no-spec/unknown-step |
-| `hoshi/translate.md` | 2 | Missing API key/CLI, nonexistent file |
+| `hoshi/translate.md` | 3 | Missing API key/CLI, skip already translated, nonexistent file |
 
-**Total: 15 scenarios, 82 steps**
+**Total: 16 scenarios, 87 steps**
 
 Fixture files in `hoshi/fixtures/` provide controlled inputs (a passing spec, a failing spec, a multi-scenario spec, etc.) that are copied into temp directories before each test.
 
@@ -228,7 +228,7 @@ Fixture files in `hoshi/fixtures/` provide controlled inputs (a passing spec, a 
 | `hoshi list [file]` | List all scenario names from spec files |
 | `hoshi verify [file]` | Execute specs deterministically |
 
-Options: `--model <name>` (override LLM model for translate), `--filter <pattern>` (run specific scenarios by name)
+Options: `--model <name>` (override LLM model for translate), `--force` (re-translate even if spec exists), `--filter <pattern>` (run specific scenarios by name)
 
 Exit code: 0 = all pass, 1 = any failure.
 

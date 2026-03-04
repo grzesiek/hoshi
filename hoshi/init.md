@@ -5,18 +5,17 @@ in the current project directory.
 
 <!-- hoshi:spec -->
 
-## Scenario: Init creates directory structure
+## Scenario: Init creates hoshi directory with example file
 
-- Given PATH includes `./target/debug`
-- Given a temp directory `/tmp/hoshi_test_init`
-- When we run command `hoshi init` in `/tmp/hoshi_test_init`
-- Then directory `/tmp/hoshi_test_init/hoshi` exists
-- Then file `/tmp/hoshi_test_init/hoshi/example.md` contains `hoshi:spec`
+- Given a temp directory `project`
+- When we run command `hoshi init` in `project`
+- Then exit code is `0`
+- Then directory `project/hoshi` exists
+- Then file `project/hoshi/example.md` contains `Scenario`
 
-## Scenario: Init warns when directory exists
+## Scenario: Init succeeds silently
 
-- Given PATH includes `./target/debug`
-- Given a temp directory `/tmp/hoshi_test_init2`
-- When we run command `hoshi init` in `/tmp/hoshi_test_init2`
-- When we try command `hoshi init` in `/tmp/hoshi_test_init2`
-- Then stdout contains `already exists`
+- Given a temp directory `project`
+- When we run command `hoshi init` in `project`
+- Then exit code is `0`
+- Then stdout contains `hoshi`

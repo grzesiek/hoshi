@@ -29,6 +29,10 @@ enum Commands {
         /// Override LLM model
         #[arg(long)]
         model: Option<String>,
+
+        /// Re-translate even if spec section already exists
+        #[arg(long)]
+        force: bool,
     },
 
     /// List all scenarios from spec files
@@ -50,15 +54,19 @@ enum Commands {
 
 #[tokio::main]
 async fn main() {
+    ctrlc::set_handler(|| std::process::exit(130))
+        .expect("Failed to set Ctrl+C handler");
+
     let cli = Cli::parse();
 
     let result = match cli.command {
         Commands::Init => commands::init::run(),
         Commands::Spec => commands::spec::run(),
-        Commands::Translate { ref file, ref model } => {
+        Commands::Translate { ref file, ref model, force } => {
             commands::translate::run(
                 file.as_deref(),
                 model.as_deref(),
+                force,
             )
             .await
         }
