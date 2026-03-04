@@ -293,19 +293,8 @@ pub fn builtin_spec() -> HoshiSpec {
             },
             RunDef {
                 name: "http_request".to_string(),
-                command: "curl".to_string(),
-                args: vec![
-                    "-s".to_string(),
-                    "-X".to_string(),
-                    "{method}".to_string(),
-                    "-H".to_string(),
-                    "Content-Type: application/json".to_string(),
-                    "-d".to_string(),
-                    "@{body_file}".to_string(),
-                    "-w".to_string(),
-                    "\\n%{http_code}".to_string(),
-                    "{url}".to_string(),
-                ],
+                command: "# evaluated in-memory".to_string(),
+                args: vec!["reqwest {method} {url} body={body_file}".to_string()],
                 env_from: None,
                 allow_failure: false,
             },
@@ -353,12 +342,9 @@ pub fn builtin_spec() -> HoshiSpec {
             },
             RunDef {
                 name: "load_env".to_string(),
-                command: "sh".to_string(),
-                args: vec![
-                    "-c".to_string(),
-                    "echo 'Environment loaded from {env_file}'".to_string(),
-                ],
-                env_from: Some("{env_file}".to_string()),
+                command: "# evaluated in-memory".to_string(),
+                args: vec!["context.env_vars.load({env_file})".to_string()],
+                env_from: None,
                 allow_failure: false,
             },
             RunDef {
@@ -384,21 +370,15 @@ pub fn builtin_spec() -> HoshiSpec {
             },
             RunDef {
                 name: "create_temp_dir".to_string(),
-                command: "sh".to_string(),
-                args: vec![
-                    "-c".to_string(),
-                    "rm -rf {dir} && mkdir -p {dir}".to_string(),
-                ],
+                command: "# evaluated in-memory".to_string(),
+                args: vec!["remove_dir_all({dir}) + create_dir_all({dir})".to_string()],
                 env_from: None,
                 allow_failure: false,
             },
             RunDef {
                 name: "copy_fixture".to_string(),
-                command: "sh".to_string(),
-                args: vec![
-                    "-c".to_string(),
-                    "mkdir -p \"$(dirname \"{dst}\")\" && cp \"{src}\" \"{dst}\"".to_string(),
-                ],
+                command: "# evaluated in-memory".to_string(),
+                args: vec!["copy({src}, {dst})".to_string()],
                 env_from: None,
                 allow_failure: false,
             },

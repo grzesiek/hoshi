@@ -18,6 +18,7 @@ pub struct StepContext {
     pub last_http_status: Option<String>,
     pub last_http_body: Option<String>,
     pub extra_paths: Vec<String>,
+    pub env_vars: HashMap<String, String>,
 }
 
 impl StepContext {
@@ -29,6 +30,7 @@ impl StepContext {
             last_http_status: None,
             last_http_body: None,
             extra_paths: Vec::new(),
+            env_vars: HashMap::new(),
         }
     }
 }
@@ -71,6 +73,77 @@ pub async fn execute_step(
         return Ok(StepResult::Passed { duration_ms: 0 });
     }
 
+    // Handle load_env natively
+    if run_def.name == "load_env" {
+        let env_file = step.params.get("env_file").ok_or_else(|| {
+            HoshiError::ExecutionFailed("load_env: missing 'env_file' param".to_string())
+        })?;
+        let full_path = working_dir.join(env_file);
+        load_env_file(&full_path, &mut context.env_vars)?;
+        context.last_exit_code = 0;
+        context.last_stdout.clear();
+        context.last_stderr.clear();
+        return Ok(StepResult::Passed { duration_ms: 0 });
+    }
+
+    // Handle create_temp_dir natively
+    if run_def.name == "create_temp_dir" {
+        let dir = step.params.get("dir").ok_or_else(|| {
+            HoshiError::ExecutionFailed("create_temp_dir: missing 'dir' param".to_string())
+        })?;
+        let full_path = working_dir.join(dir);
+        let _ = std::fs::remove_dir_all(&full_path);
+        std::fs::create_dir_all(&full_path).map_err(|e| {
+            HoshiError::ExecutionFailed(format!(
+                "create_temp_dir: cannot create '{}': {}",
+                full_path.display(),
+                e
+            ))
+        })?;
+        context.last_exit_code = 0;
+        context.last_stdout.clear();
+        context.last_stderr.clear();
+        return Ok(StepResult::Passed { duration_ms: 0 });
+    }
+
+    // Handle copy_fixture natively
+    if run_def.name == "copy_fixture" {
+        let src = step.params.get("src").ok_or_else(|| {
+            HoshiError::ExecutionFailed("copy_fixture: missing 'src' param".to_string())
+        })?;
+        let dst = step.params.get("dst").ok_or_else(|| {
+            HoshiError::ExecutionFailed("copy_fixture: missing 'dst' param".to_string())
+        })?;
+        let src_path = working_dir.join(src);
+        let dst_path = working_dir.join(dst);
+        if let Some(parent) = dst_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                HoshiError::ExecutionFailed(format!(
+                    "copy_fixture: cannot create parent dir '{}': {}",
+                    parent.display(),
+                    e
+                ))
+            })?;
+        }
+        std::fs::copy(&src_path, &dst_path).map_err(|e| {
+            HoshiError::ExecutionFailed(format!(
+                "copy_fixture: cannot copy '{}' to '{}': {}",
+                src_path.display(),
+                dst_path.display(),
+                e
+            ))
+        })?;
+        context.last_exit_code = 0;
+        context.last_stdout.clear();
+        context.last_stderr.clear();
+        return Ok(StepResult::Passed { duration_ms: 0 });
+    }
+
+    // Handle http_request natively via reqwest
+    if run_def.name == "http_request" {
+        return execute_http_request(step, working_dir, context).await;
+    }
+
     // Subprocess execution for all other steps
     let command = substitute_params(&run_def.command, &step.params);
     let args: Vec<String> = run_def
@@ -87,6 +160,11 @@ pub async fn execute_step(
         if full_path.exists() {
             load_env_file(&full_path, &mut env_vars)?;
         }
+    }
+
+    // Merge accumulated env vars from load_env steps (step-specific env_from takes precedence)
+    for (k, v) in &context.env_vars {
+        env_vars.entry(k.clone()).or_insert_with(|| v.clone());
     }
 
     // For run_command_in_dir*, prepend extra_paths to PATH
@@ -155,6 +233,69 @@ pub async fn execute_step(
             "Failed to execute '{}': {}",
             command, e
         ))),
+        Err(_) => Err(HoshiError::Timeout(DEFAULT_TIMEOUT_SECS)),
+    }
+}
+
+/// Execute an HTTP request in-memory via reqwest.
+async fn execute_http_request(
+    step: &Step,
+    working_dir: &Path,
+    context: &mut StepContext,
+) -> Result<StepResult, HoshiError> {
+    let method_str = step.params.get("method").ok_or_else(|| {
+        HoshiError::ExecutionFailed("http_request: missing 'method' param".to_string())
+    })?;
+    let url = step.params.get("url").ok_or_else(|| {
+        HoshiError::ExecutionFailed("http_request: missing 'url' param".to_string())
+    })?;
+    let body_file = step.params.get("body_file").ok_or_else(|| {
+        HoshiError::ExecutionFailed("http_request: missing 'body_file' param".to_string())
+    })?;
+
+    let body_path = working_dir.join(body_file);
+    let body = std::fs::read_to_string(&body_path).map_err(|e| {
+        HoshiError::ExecutionFailed(format!(
+            "http_request: cannot read body file '{}': {}",
+            body_path.display(),
+            e
+        ))
+    })?;
+
+    let method: reqwest::Method = method_str.parse().map_err(|_| {
+        HoshiError::ExecutionFailed(format!("http_request: invalid method '{}'", method_str))
+    })?;
+
+    let client = reqwest::Client::new();
+    let start = Instant::now();
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(DEFAULT_TIMEOUT_SECS),
+        client
+            .request(method, url)
+            .header("Content-Type", "application/json")
+            .body(body)
+            .send(),
+    )
+    .await;
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(Ok(response)) => {
+            let status = response.status().as_u16().to_string();
+            let body = response.text().await.unwrap_or_default();
+            context.last_http_status = Some(status);
+            context.last_http_body = Some(body.clone());
+            context.last_stdout = body;
+            context.last_stderr.clear();
+            context.last_exit_code = 0;
+            Ok(StepResult::Passed { duration_ms })
+        }
+        Ok(Err(e)) => Ok(StepResult::Failed {
+            duration_ms,
+            stderr: format!("http_request: {}", e),
+        }),
         Err(_) => Err(HoshiError::Timeout(DEFAULT_TIMEOUT_SECS)),
     }
 }

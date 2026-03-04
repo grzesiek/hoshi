@@ -140,11 +140,7 @@ Steps fall into three categories:
 |------|---------|---------------|
 | `psql_seed` | `psql -f {file}` (env from {env_file}) | false |
 | `grpc_test` | `grpcurl -proto {proto_file} -plaintext localhost:50051 list` | false |
-| `http_request` | `curl -s -X {method} -H ... -d @{body_file} -w '\n%{http_code}' {url}` — runner parses last line as status, rest as body | false |
 | `shell_exec` | `sh -c {command}` | false |
-| `load_env` | `echo 'Environment loaded from {env_file}'` (env from {env_file}) | false |
-| `create_temp_dir` | `rm -rf {dir} && mkdir -p {dir}` | false |
-| `copy_fixture` | `mkdir -p "$(dirname "{dst}")" && cp "{src}" "{dst}"` | false |
 | `run_command_in_dir` | `cd "{dir}" && {command}` — runner prepends `context.extra_paths` to PATH | false |
 | `run_command_in_dir_may_fail` | same + `2>&1` | **true** |
 | `shell_exec_allow_fail` | `sh -c {command} 2>&1` | **true** |
@@ -154,6 +150,10 @@ Steps fall into three categories:
 | Name | Rust logic |
 |------|-----------|
 | `extend_path` | `canonicalize(working_dir.join(path))`, push to `context.extra_paths` |
+| `load_env` | load env file into `context.env_vars`, merged into subsequent subprocess envs |
+| `create_temp_dir` | `remove_dir_all(dir)` + `create_dir_all(dir)` |
+| `copy_fixture` | `create_dir_all(dst.parent())` + `fs::copy(src, dst)` |
+| `http_request` | `reqwest` request, captures status/body into `context.last_http_status`/`last_http_body` |
 
 **Assertion steps** — evaluated in-memory against `StepContext`:
 
@@ -190,6 +190,7 @@ pub struct StepContext {
     pub last_http_status: Option<String>,
     pub last_http_body: Option<String>,
     pub extra_paths: Vec<String>,
+    pub env_vars: HashMap<String, String>,  // accumulated from load_env steps
 }
 ```
 
@@ -197,13 +198,13 @@ Execution flow:
 
 1. Look up `RunDef` by name from the matched step
 2. If assertion (`assert_*`) → evaluate in-memory against `StepContext`, no subprocess
-3. If `extend_path` → canonicalize path, push to `context.extra_paths`, no subprocess
+3. If built-in (`extend_path`, `load_env`, `create_temp_dir`, `copy_fixture`, `http_request`) → execute natively in Rust, no subprocess
 4. Otherwise → substitute `{param}` placeholders, spawn subprocess:
    a. If `env_from` specified, load env file and set vars
-   b. For `run_command_in_dir*`, prepend `context.extra_paths` to subprocess PATH
-   c. Spawn via `tokio::process::Command` with working dir = project root
-   d. Capture stdout/stderr/exit_code into `StepContext`
-   e. For `http_request`, parse last line as HTTP status, rest as body
+   b. Merge `context.env_vars` (from `load_env` steps) into subprocess env
+   c. For `run_command_in_dir*`, prepend `context.extra_paths` to subprocess PATH
+   d. Spawn via `tokio::process::Command` with working dir = project root
+   e. Capture stdout/stderr/exit_code into `StepContext`
 5. Exit 0 = pass, non-zero = fail (unless `allow_failure` is true)
 6. Default 30s timeout per step
 

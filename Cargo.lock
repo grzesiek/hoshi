@@ -329,6 +329,7 @@ dependencies = [
  "anyhow",
  "colored",
  "regex",
+ "reqwest",
  "serde",
  "thiserror",
  "tokio",
