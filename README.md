@@ -1,15 +1,20 @@
 # Hoshi — Behavior Driven Development for the AI Era
 
-Hoshi is a BDD framework that uses LLMs to translate natural language behavior descriptions into structured, executable specs. Once translated and human-reviewed, specs run deterministically with no LLM needed.
+Hoshi is a BDD framework that uses LLMs to translate natural language behavior
+descriptions into structured, executable specs. Once translated and
+human-reviewed, specs run deterministically with no LLM needed.
 
-Unlike traditional BDD frameworks (Cucumber, etc.) that require manually writing Gherkin specs AND step definitions, Hoshi eliminates the spec-writing step entirely.
+Unlike traditional BDD frameworks (Cucumber, etc.) that require manually
+writing Gherkin specs AND step definitions, Hoshi eliminates the spec-writing
+step entirely.
 
 ## How It Works
 
 1. **Write** behavior descriptions in plain English in a markdown file
-2. **Translate** them into executable Given/When/Then specs using `hoshi translate` (LLM-powered, one-time)
+2. **Translate** them into executable and human-readable Given/When/Then specs
+   using `hoshi translate` - using LLM support.
 3. **Review** the generated specs and commit them
-4. **Verify** deterministically with `hoshi verify` — no LLM needed at runtime
+4. **Verify** deterministically with `hoshi verify` - no LLM needed at runtime
 
 ## Quick Start
 
@@ -17,8 +22,10 @@ Unlike traditional BDD frameworks (Cucumber, etc.) that require manually writing
 # Initialize hoshi in your project
 hoshi init
 
-# Translate descriptions to executable specs (requires ANTHROPIC_API_KEY or claude CLI)
-export ANTHROPIC_API_KEY=your-key-here
+# Write your specs in a/ markdown files
+vim hoshi/my_spec.md
+
+# Translate the spec into human-readable and executable format
 hoshi translate
 
 # Run the specs
@@ -33,7 +40,11 @@ First write the spec in natural language:
 # Login Behavior
 
 Users should be able to log in with valid credentials.
-When a user provides a wrong password, they should see an error message.
+hen a user provides a wrong password, they should see an error message.
+
+1. Seed db using testdata/users.sql.
+2. Sign in with valid credentials.
+3. User should successfully sign in.
 ```
 
 Run `hoshi translate` to get this translated into human readable spec which can
@@ -48,7 +59,7 @@ When a user provides a wrong password, they should see an error message.
 
 1. Seed db using testdata/users.sql.
 2. Sign in with valid credentials.
-3. Ysers should successfully sign in.
+3. User should successfully sign in.
 
 <!-- hoshi:spec -->
 
