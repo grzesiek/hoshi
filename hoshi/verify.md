@@ -8,7 +8,7 @@ pass/fail results.
 ## Scenario: Verify passing spec
 
 - Given a temp directory `/tmp/hoshi_test_verify_pass`
-- Given fixture `tests/fixtures/passing_spec.md` is copied to `/tmp/hoshi_test_verify_pass/hoshi/passing_spec.md`
+- Given fixture `hoshi/fixtures/passing_spec.md` is copied to `/tmp/hoshi_test_verify_pass/hoshi/passing_spec.md`
 - When we run hoshi `verify` in `/tmp/hoshi_test_verify_pass`
 - Then exit code is `0`
 - Then stdout contains `passed`
@@ -16,7 +16,7 @@ pass/fail results.
 ## Scenario: Verify failing spec
 
 - Given a temp directory `/tmp/hoshi_test_verify_fail`
-- Given fixture `tests/fixtures/failing_spec.md` is copied to `/tmp/hoshi_test_verify_fail/hoshi/failing_spec.md`
+- Given fixture `hoshi/fixtures/failing_spec.md` is copied to `/tmp/hoshi_test_verify_fail/hoshi/failing_spec.md`
 - When we try hoshi `verify` in `/tmp/hoshi_test_verify_fail`
 - Then exit code is `1`
 - Then stdout contains `FAIL`
@@ -24,8 +24,8 @@ pass/fail results.
 ## Scenario: Verify single file
 
 - Given a temp directory `/tmp/hoshi_test_verify_single`
-- Given fixture `tests/fixtures/passing_spec.md` is copied to `/tmp/hoshi_test_verify_single/hoshi/passing_spec.md`
-- Given fixture `tests/fixtures/failing_spec.md` is copied to `/tmp/hoshi_test_verify_single/hoshi/failing_spec.md`
+- Given fixture `hoshi/fixtures/passing_spec.md` is copied to `/tmp/hoshi_test_verify_single/hoshi/passing_spec.md`
+- Given fixture `hoshi/fixtures/failing_spec.md` is copied to `/tmp/hoshi_test_verify_single/hoshi/failing_spec.md`
 - When we run hoshi `verify hoshi/passing_spec.md` in `/tmp/hoshi_test_verify_single`
 - Then exit code is `0`
 - Then stdout contains `passed`
@@ -33,7 +33,7 @@ pass/fail results.
 ## Scenario: Verify with filter
 
 - Given a temp directory `/tmp/hoshi_test_verify_filter`
-- Given fixture `tests/fixtures/multi_scenario_spec.md` is copied to `/tmp/hoshi_test_verify_filter/hoshi/multi_scenario_spec.md`
+- Given fixture `hoshi/fixtures/multi_scenario_spec.md` is copied to `/tmp/hoshi_test_verify_filter/hoshi/multi_scenario_spec.md`
 - When we run hoshi `verify --filter Alpha` in `/tmp/hoshi_test_verify_filter`
 - Then stdout contains `Alpha`
 - Then stdout does not contain `Beta`
@@ -48,6 +48,6 @@ pass/fail results.
 ## Scenario: Verify file without spec section
 
 - Given a temp directory `/tmp/hoshi_test_verify_nospec`
-- Given fixture `tests/fixtures/no_spec.md` is copied to `/tmp/hoshi_test_verify_nospec/hoshi/no_spec.md`
+- Given fixture `hoshi/fixtures/no_spec.md` is copied to `/tmp/hoshi_test_verify_nospec/hoshi/no_spec.md`
 - When we try hoshi `verify` in `/tmp/hoshi_test_verify_nospec`
 - Then stdout contains `no scenarios found`

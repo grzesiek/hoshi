@@ -34,17 +34,17 @@ hoshi/
 │               ├── spec.rs     # print built-in spec definition
 │               ├── translate.rs
 │               └── verify.rs
-├── hoshi/                      # self-test specs (hoshi tests itself)
-│   ├── init.md
-│   ├── spec.md
-│   ├── verify.md
-│   └── translate.md
-└── tests/fixtures/             # fixture files used by self-tests
-    ├── passing_spec.md
-    ├── failing_spec.md
-    ├── multi_scenario_spec.md
-    ├── no_spec.md
-    └── prompt_only.md
+└── hoshi/                      # self-test specs (hoshi tests itself)
+    ├── init.md
+    ├── spec.md
+    ├── verify.md
+    ├── translate.md
+    └── fixtures/               # fixture files used by self-tests
+        ├── passing_spec.md
+        ├── failing_spec.md
+        ├── multi_scenario_spec.md
+        ├── no_spec.md
+        └── prompt_only.md
 ```
 
 **Why 3 crates**: `hoshi-llm` is only needed for `translate`, not `verify`. Separating it keeps `verify` lightweight and avoids pulling in `reqwest` when not needed.
@@ -213,7 +213,7 @@ Hoshi tests itself using its own `hoshi verify` against specs in `hoshi/`. Test 
 
 **Total: 12 scenarios, 52 steps**
 
-Fixture files in `tests/fixtures/` provide controlled inputs (a passing spec, a failing spec, a multi-scenario spec, etc.) that are copied into temp directories before each test.
+Fixture files in `hoshi/fixtures/` provide controlled inputs (a passing spec, a failing spec, a multi-scenario spec, etc.) that are copied into temp directories before each test.
 
 ## CLI Commands
 
